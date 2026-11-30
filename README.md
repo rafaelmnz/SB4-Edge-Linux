@@ -20,7 +20,8 @@ shasum -a 256 -c SHA256SUMS      # Linux: sha256sum -c SHA256SUMS
 Or build it yourself with `build.sh` (below).
 
 **Already installed?** Fixes made after a release come as `sb4edge-update.sh` on the same release page: run
-`sudo sh sb4edge-update.sh` once (no reinstall; originals are kept in `/var/lib/sb4edge/update-backup/`).
+`sudo sh sb4edge-update.sh` once (no reinstall; originals are kept in `/var/lib/sb4edge/update-backup/`). For a kernel
+update, download the matching image and headers packages from the same release and put them next to the script.
 
 **Installing next to Windows** (shrink C: in Windows first, BitLocker recovery key, Secure Boot off): see
 [INSTALL.md](INSTALL.md).
@@ -51,10 +52,10 @@ Or build it yourself with `build.sh` (below).
 Known issues: switching a USB-C port from DisplayPort back to USB 3 can fail until reboot; Secure Boot must be off
 (the kernel is not signed). The 14" model shares most of the devicetree but is untested.
 
-## What is in the image
+## What the build includes
 
-- **Kernel**: mainline Linux v7.4-rc4 with Maxim Storetvedt's Galaxy Book4 Edge devicetree series and this
-  project's changes (`patches/kernel`), packaged as `linux-image-7.4.0-rc4-sb4edge`, wrapped in the stubble EFI
+- **Kernel**: mainline Linux v7.4-rc5 with Maxim Storetvedt's Galaxy Book4 Edge devicetree series and this
+  project's changes (`patches/kernel`), packaged as `linux-image-7.4.0-rc5-sb4edge`, wrapped in the stubble EFI
   stub so the devicetree is chosen from the SMBIOS hardware IDs.
 - **Out-of-tree drivers** (`extra/`): EC battery and keyboard, USB-C (retimers and PD controller helper).
 - **Firmware** from the Windows drivers (`fw/`, `windows-files/`): ADSP/CDSP, GPU, video codec, audio modules, and the Wi-Fi board data (only

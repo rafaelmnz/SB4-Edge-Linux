@@ -105,10 +105,7 @@ cat <<EOF
 #     polling). OpenLogi's own lock-key popup took keyboard focus, so typing stopped while it was shown: turn off
 #     "lock key notifications" in OpenLogi. From the next login.
 # 2026-11-23:
-# 30. Kernel 7.4-rc4: put linux-image-${KREL}_${KVER}_arm64.deb and linux-headers-${KREL}_${KVER}_arm64.deb from the
-#     release next to this script and it installs them with the out-of-tree drivers (battery, keyboard, USB-C, NPU
-#     load). Without them, the 7.4-rc3 kernel keeps its fixed modules. The Wi-Fi and video fixes are part of 7.4-rc4.
-#     From the next boot (7.4-rc3 stays in GRUB's "Advanced options").
+# 30. Kernel 7.4-rc4 integrated the Wi-Fi and video driver fixes.
 # 31. Settings -> Power -> "When the Lid Is Closed" (On Battery Power / When Plugged In: Do Nothing, Sleep, Hibernate,
 #     Shut Down): GNOME Settings is rebuilt with it in the background (a few minutes, see
 #     journalctl -u sb4edge-gnome-rebuild@gnome-control-center).
@@ -122,6 +119,9 @@ cat <<EOF
 #     /etc/NetworkManager/conf.d/zz-sb4edge-wifi-mac.conf is kept. Takes effect at the next connection.
 # 2026-11-29:
 # 35. Log Qualcomm sleep residency across suspend. Rebuilt battery modules pause EC polling during system sleep.
+# 36. For Linux 7.4-rc5, place linux-image-${KREL}_${KVER}_arm64.deb and linux-headers-${KREL}_${KVER}_arm64.deb
+#     next to this script. It installs the kernel and its matching battery, keyboard, USB-C and NPU drivers.
+#     Earlier installed kernels remain available in GRUB's Advanced options.
 set -eu
 KREL=$KREL
 KVER=$KVER
@@ -270,7 +270,7 @@ case $cur in
 *) echo "skipped: libfprint-2-2 is not the SB4-Edge build (${cur:-not installed})" ;;
 esac
 
-# Kernel 7.4-rc4 from the release's .debs next to this script (with its out-of-tree drivers in place first, so the
+# Kernel from the release's .debs next to this script (with its out-of-tree drivers in place first, so the
 # initramfs built by the package has them).
 kv=$(dpkg-query -W -f='${Version}' "linux-image-$KREL" 2>/dev/null || true)
 okv=$(dpkg-query -W -f='${Version}' "linux-image-$OKREL" 2>/dev/null || true)
@@ -287,7 +287,7 @@ elif [ -f "$KI" ]; then
 	apt-mark hold "linux-image-$KREL" >/dev/null; [ -z "$h" ] || apt-mark hold "linux-headers-$KREL" >/dev/null
 	depmod -a "$KREL"
 	kv=$KVER
-	echo "installed: kernel $KREL $KVER (used from the next boot; $OKREL stays under Advanced options)"; changed=1
+	echo "installed: kernel $KREL $KVER (used from the next boot; older kernels stay under Advanced options)"; changed=1
 else
 	echo "skipped: kernel $KREL (put linux-image-${KREL}_${KVER}_arm64.deb from the release next to this script)"
 fi

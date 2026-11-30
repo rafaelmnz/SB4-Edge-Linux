@@ -1020,3 +1020,11 @@ in each user's gtk.css and /etc/skel,
 - The EC battery driver's five-second poll used an ordinary workqueue throughout suspend preparation. Drain it
   before I2C suspend and queue a fresh sample on resume. The sleep hook records firmware residency counters where
   available. A repeat unplugged cycle on the updated module is needed to measure the effect on standby power.
+
+## 2026-11-29 Kernel 7.4-rc5
+
+- The kernel build and ISO remaster now target upstream v7.4-rc5 (fe6ff8d5d675) and Debian package version
+  7.4rc5-1. All 12 project patches apply unchanged. The Galaxy Book4 Edge 16 DTB passes the retimer,
+  keyboard, battery, camera, SD card, and Iris checks used by the remaster.
+- The updater installs the rc5 package with matching battery, keyboard, USB-C, and CDSP modules. Existing
+  kernels remain selectable in GRUB. The battery driver retains the suspend polling change.
