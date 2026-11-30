@@ -36,6 +36,7 @@
 #include <linux/i2c.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
+#include <linux/pm.h>
 #include <linux/power_supply.h>
 #include <linux/workqueue.h>
 
@@ -684,6 +685,27 @@ static void sgb_remove(struct i2c_client *client)
 	cancel_delayed_work_sync(&b->poll);
 }
 
+/* The poll uses the I2C bus and calls power_supply_changed(), which takes a
+ * wakeup source. Drain the work before the adapter starts suspending.
+ */
+static int sgb_suspend(struct device *dev)
+{
+	struct sgb_bat *b = dev_get_drvdata(dev);
+
+	cancel_delayed_work_sync(&b->poll);
+	return 0;
+}
+
+static int sgb_resume(struct device *dev)
+{
+	struct sgb_bat *b = dev_get_drvdata(dev);
+
+	schedule_delayed_work(&b->poll, 0);
+	return 0;
+}
+
+static DEFINE_SIMPLE_DEV_PM_OPS(sgb_bat_pm, sgb_suspend, sgb_resume);
+
 /* i2c_device_id.name is limited to 20 chars, so use a shorter id.
  * The user-facing power_supply name is still "samsung-galaxybook-bat". */
 static const struct i2c_device_id sgb_id[] = {
@@ -702,6 +724,7 @@ static struct i2c_driver sgb_driver = {
 	.driver = {
 		.name		= DRV_NAME,
 		.of_match_table	= sgb_of_match,
+		.pm		= pm_sleep_ptr(&sgb_bat_pm),
 	},
 	.probe		= sgb_probe,
 	.remove		= sgb_remove,

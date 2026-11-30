@@ -301,9 +301,15 @@ implemented but not tested on hardware; **[open]** not solved.
 - Installer: "Install alongside Windows" works once C: is shrunk in Windows (the installer cannot resize BitLocker).
   A leftover `/cdrom` directory in the squashfs crashed the installer (configure_apt) - remove it after remastering.
 - Kernel parameters `clk_ignore_unused pd_ignore_unused` are required: without them xhci-hcd.4.auto fails to probe
-  (-110) and idle power does not improve (5.12 vs 4.99 W) [verified]. `mem_sleep_default=s2idle` (deep is not
-  offered). `sb4edge-hdmi-sleep-guard` keeps the laptop from suspending with an HDMI adapter attached, since
+  (-110) and idle power does not improve (5.12 vs 4.99 W) [verified]. `mem_sleep_default=s2idle` (7.4-rc4 also offers deep, which returns immediately on
+  this machine). `sb4edge-hdmi-sleep-guard` keeps the laptop from suspending with an HDMI adapter attached, since
   unplugging it during/after sleep crashed the machine.
+- On battery, two completed s2idle cycles on 7.4-rc4 used about 11 percentage points per hour combined. The Wi-Fi
+  PCIe L2 acknowledgement timed out in both. The host driver continues link shutdown after that timeout. The EC
+  battery driver now drains its five-second poll before suspend and queues a fresh read on resume. To check actual
+  platform sleep, compare pre/post entries and ticks in `journalctl -t sb4edge-sleep-stats` with UPower charge
+  history after the first two post-resume polls. On this X1E the counter runs at 19.2 MHz. Divide the tick delta by
+  19,200,000 for seconds in each firmware state. Overlapping states should be interpreted separately.
 - The PMIC RTC (rtc-pm8xxx) is read-only on this laptop and keeps no time across boots (it reads 2024-07-05):
   install fake-hwclock (or anything that restores a saved time early), otherwise NTS time sync fails its certificate
   checks until the clock is stepped, and early logs carry wrong dates.

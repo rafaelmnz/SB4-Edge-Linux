@@ -1,0 +1,17 @@
+#!/bin/sh
+# Record firmware sleep residency at both ends of each suspend. UPower stores
+# the battery readings separately, once the EC has refreshed after resume.
+case ${SYSTEMD_SLEEP_ACTION:-$2} in suspend) ;; *) exit 0 ;; esac
+case $1 in pre|post) ;; *) exit 0 ;; esac
+
+stats=/sys/kernel/debug/qcom_stats
+for name in aosd cxsd ddr adsp cdsp; do
+	file=$stats/$name
+	[ -r "$file" ] || continue
+	awk -v phase="$1" -v state="$name" '
+		/^Count:/ { count = $2 }
+		/^Accumulated Duration:/ { ticks = $3 }
+		END { if (count != "" && ticks != "") print phase, state, "entries=" count, "ticks=" ticks }
+	' "$file"
+done | logger -t sb4edge-sleep-stats
+exit 0

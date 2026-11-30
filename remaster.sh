@@ -183,6 +183,7 @@ install -Dm644 /work/overlay/sb4edge-grub.cfg "$B/etc/default/grub.d/60-sb4edge.
 # connected (the msm DP bridge does not come back after s2idle and GNOME freezes). The newest -sb4edge kernel stays
 # GRUB's default even when the archive brings a newer Ubuntu kernel.
 install -Dm644 /work/overlay/sleep/sb4edge-s2idle.conf "$B/etc/systemd/sleep.conf.d/sb4edge-s2idle.conf"
+install -Dm755 /work/overlay/sleep/sb4edge-sleep-stats "$B/usr/lib/systemd/system-sleep/sb4edge-sleep-stats"
 install -Dm755 /work/overlay/sleep/sb4edge-hdmi-sleep-guard "$B/usr/lib/sb4edge/sb4edge-hdmi-sleep-guard"
 install -Dm644 /work/overlay/sleep/sb4edge-hdmi-sleep-guard.service "$B/etc/systemd/system/sb4edge-hdmi-sleep-guard.service"
 mkdir -p "$B/etc/systemd/system/multi-user.target.wants"

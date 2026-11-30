@@ -120,6 +120,8 @@ cat <<EOF
 # 34. Wi-Fi address stays the same at every boot (the chip made up a new one each time, so hotel/hospital guest
 #     Wi-Fi asked to log in again after every restart). One stable address per network; an existing
 #     /etc/NetworkManager/conf.d/zz-sb4edge-wifi-mac.conf is kept. Takes effect at the next connection.
+# 2026-11-29:
+# 35. Log Qualcomm sleep residency across suspend. Rebuilt battery modules pause EC polling during system sleep.
 set -eu
 KREL=$KREL
 KVER=$KVER
@@ -154,6 +156,7 @@ emb WCC overlay/wifi/sb4edge-wifi-country
 emb WCR overlay/wifi/80-sb4edge-wifi-country.rules
 emb WCD overlay/wifi/sb4edge-wifi-country-dracut.conf
 emb WCF overlay/wifi/sb4edge-wifi.default
+emb SLEEPSTATS overlay/sleep/sb4edge-sleep-stats
 emb WCS overlay/wifi/sb4edge-wifi-country.sleep
 emb WPS overlay/wifi/zz-sb4edge-wifi-powersave.conf
 emb WMAC overlay/wifi/zz-sb4edge-wifi-mac.conf
@@ -401,6 +404,7 @@ put WCR /usr/lib/udev/rules.d/80-sb4edge-wifi-country.rules 644 && { udevadm con
 [ -f /etc/default/sb4edge-wifi ] || { extract WCF /etc/default/sb4edge-wifi; chmod 644 /etc/default/sb4edge-wifi
 	echo "added: /etc/default/sb4edge-wifi (set COUNTRY=<your country code> for a faster first Wi-Fi connection)"; }
 put WCD /etc/dracut.conf.d/sb4edge-wifi-country.conf 644 && plyc=1 || true
+put SLEEPSTATS /usr/lib/systemd/system-sleep/sb4edge-sleep-stats 755 || true
 put WCS /usr/lib/systemd/system-sleep/sb4edge-wifi-country 755 || true
 # Wi-Fi power save off: our file must sort after Ubuntu's default-wifi-powersave-on.conf.
 wps=0
@@ -420,10 +424,23 @@ fi
 if [ "$kv" != "$KVER" ] && [ "$okv" != "$OKVER" ]; then
 	echo "skipped: battery driver fix (no matching SB4-Edge kernel installed)"
 else
-	c0=$changed
-	kmod SGBAT samsung_galaxybook_battery.ko "$KREL" "$KVER" || true
-	kmod SGBAT3 samsung_galaxybook_battery.ko "$OKREL" "$OKVER" || true
-	[ "$changed" = "$c0" ] || echo "  the battery fix takes effect at the next boot"
+	for rel in "$KREL" "$OKREL"; do
+		if [ "$rel" = "$KREL" ]; then
+			[ "$kv" = "$KVER" ] || continue
+			payload=SGBAT
+		else
+			[ "$okv" = "$OKVER" ] || continue
+			payload=SGBAT3
+		fi
+		module=/usr/lib/modules/$rel/updates/samsung_galaxybook_battery.ko
+		put "$payload" "$module" 644 || true
+		# The EC driver is loaded from the initramfs. Also catch a retry after an interrupted rebuild.
+		if [ "$module" -nt "/boot/initrd.img-$rel" ]; then
+			depmod -a "$rel"
+			update-initramfs -u -k "$rel"
+			echo "  battery driver updated for $rel (next boot)"
+		fi
+	done
 fi
 
 # Lid-close setting in GNOME Settings: the patch goes with the others; the rebuild helper notices the new patch set.
