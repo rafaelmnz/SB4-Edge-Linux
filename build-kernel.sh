@@ -1,9 +1,11 @@
 #!/bin/bash
 # Build the Galaxy Book4 Edge kernel as .debs.
 # Config = Ubuntu 26.04 generic config  ∪  arm64 defconfig (y wins over m)  +  sb4edge.config
-set -e
+set -eu
 cd /src/linux
 export ARCH=arm64 LOCALVERSION=
+export KBUILD_BUILD_USER=${KBUILD_BUILD_USER:-sb4build}
+export KBUILD_BUILD_HOST=${KBUILD_BUILD_HOST:-sb4edge}
 
 make defconfig >/dev/null
 cp .config /tmp/defconfig.full
@@ -42,13 +44,17 @@ scripts/kconfig/merge_config.sh -m .config /work/sb4edge.config >/dev/null
 make olddefconfig >/dev/null
 for o in SCSI_UFS_QCOM PHY_QCOM_QMP_UFS ISO9660_FS JOLIET BLK_DEV_SR SCSI_VIRTIO SECURITY_APPARMOR SQUASHFS DRM_MSM ATH12K \
          QCOM_QSEECOM_UEFISECAPP DRM_PANEL_SAMSUNG_ATNA33XC20 I2C_HID_OF BT_HCIUART_QCA EFI_ZBOOT PINCTRL_X1E80100 \
-         CLK_X1E80100_GCC INTERCONNECT_QCOM_X1E80100 MODULE_SIG DEBUG_INFO; do
+         CLK_X1E80100_GCC INTERCONNECT_QCOM_X1E80100 MODULE_SIG DEBUG_INFO_NONE; do
     grep -E "^CONFIG_$o=|# CONFIG_$o is not" .config || echo "MISSING $o"
 done
 cp .config /work/out/config-sb4edge
 
-make -j14 Image.gz modules dtbs 2>&1 | grep -E "error:|Error [0-9]" | tail -20
-make -j1 bindeb-pkg KDEB_PKGVERSION=7.4rc4-1 >/work/logs/deb.log 2>&1
+jobs=${KBUILD_JOBS:-14}
+make -j"$jobs" Image.gz modules dtbs >/work/logs/kernel.log 2>&1 || {
+    tail -60 /work/logs/kernel.log >&2
+    exit 1
+}
+make -j"$jobs" bindeb-pkg KDEB_PKGVERSION=7.4rc5-1 >/work/logs/deb.log 2>&1
 rm -f /work/out/*.deb
 mv /src/*.deb /work/out/
 ls -la /work/out

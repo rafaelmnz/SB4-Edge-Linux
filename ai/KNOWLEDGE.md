@@ -23,7 +23,7 @@ implemented but not tested on hardware; **[open]** not solved.
 
 ## Kernel
 
-- Base: mainline **v7.4-rc4** (b6a9fa34ce41) + Maxim Storetvedt's Galaxy Book4 Edge devicetree series (v8,
+- Base: mainline **v7.4-rc5** (fe6ff8d5d675) + Maxim Storetvedt's Galaxy Book4 Edge devicetree series (v8,
   patchwork 1177250; `patches/kernel/0001-0003`) + local changes (`patches/kernel/0004-sb4edge-local-changes.patch`).
   `prepare-kernel.sh` applies them; `build-kernel.sh` builds Debian packages; config = Ubuntu's config ∪ arm64
   defconfig + `sb4edge.config`.
