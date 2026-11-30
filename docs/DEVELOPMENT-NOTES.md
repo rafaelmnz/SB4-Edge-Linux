@@ -1010,3 +1010,13 @@ in each user's gtk.css and /etc/skel,
   99-sb4edge-wifi-powersave.conf. Renamed zz-...; the update script removes the old name.
 - Update script items 32-34.
 
+
+## 2026-11-29 Closed-lid battery drain
+
+- On battery with 7.4-rc4, the journal recorded two s2idle cycles of 239 and 32 minutes. UPower readings on either
+  side were 87% to 44% and 44% to 37%. The HDMI sleep guard took its inhibitor after the second resume.
+- The Qualcomm PCIe host for the WCN7850 logged an L2 timeout both times. In `dw_pcie_suspend_noirq()` that warning
+  falls through to link shutdown. Its contribution to the measured loss is unknown.
+- The EC battery driver's five-second poll used an ordinary workqueue throughout suspend preparation. Drain it
+  before I2C suspend and queue a fresh sample on resume. The sleep hook records firmware residency counters where
+  available. A repeat unplugged cycle on the updated module is needed to measure the effect on standby power.
