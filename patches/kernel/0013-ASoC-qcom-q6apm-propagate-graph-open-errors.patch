@@ -1,0 +1,135 @@
+diff --git a/sound/soc/qcom/qdsp6/q6apm.c b/sound/soc/qcom/qdsp6/q6apm.c
+index 4cb597d737b169134c3524465d8a7ded12b0f9d9..66edb458601ac3127eede9f276127784771c4fe7 100644
+--- a/sound/soc/qcom/qdsp6/q6apm.c
++++ b/sound/soc/qcom/qdsp6/q6apm.c
+@@ -2,6 +2,7 @@
+ // Copyright (c) 2020, Linaro Limited
+ 
+ #include <dt-bindings/soc/qcom,gpr.h>
++#include <linux/cleanup.h>
+ #include <linux/delay.h>
+ #include <linux/jiffies.h>
+ #include <linux/kernel.h>
+@@ -44,11 +45,10 @@ static struct audioreach_graph *q6apm_get_audioreach_graph(struct q6apm *apm, ui
+ {
+ 	struct audioreach_graph_info *info;
+ 	struct audioreach_graph *graph;
+-	int id;
++	int ret;
+ 
+-	mutex_lock(&apm->lock);
++	guard(mutex)(&apm->graph_lock);
+ 	graph = idr_find(&apm->graph_idr, graph_id);
+-	mutex_unlock(&apm->lock);
+ 
+ 	if (graph) {
+ 		kref_get(&graph->refcount);
+@@ -76,22 +76,23 @@ static struct audioreach_graph *q6apm_get_audioreach_graph(struct q6apm *apm, ui
+ 		return ERR_CAST(err);
+ 	}
+ 
+-	mutex_lock(&apm->lock);
+-	id = idr_alloc(&apm->graph_idr, graph, graph_id, graph_id + 1, GFP_KERNEL);
+-	if (id < 0) {
+-		dev_err(apm->dev, "Unable to allocate graph id (%d)\n", graph_id);
+-		kfree(graph->graph);
+-		kfree(graph);
+-		mutex_unlock(&apm->lock);
+-		return ERR_PTR(id);
++	ret = idr_alloc(&apm->graph_idr, graph, graph_id, graph_id + 1, GFP_KERNEL);
++	if (ret < 0)
++		goto free_graph;
++
++	ret = q6apm_send_cmd_sync(apm, graph->graph, 0);
++	if (ret) {
++		idr_remove(&apm->graph_idr, graph_id);
++		goto free_graph;
+ 	}
+-	mutex_unlock(&apm->lock);
+ 
+ 	kref_init(&graph->refcount);
+-
+-	q6apm_send_cmd_sync(apm, graph->graph, 0);
+-
+ 	return graph;
++
++free_graph:
++	kfree(graph->graph);
++	kfree(graph);
++	return ERR_PTR(ret);
+ }
+ 
+ static int audioreach_graph_mgmt_cmd(struct audioreach_graph *graph, uint32_t opcode)
+@@ -131,16 +132,20 @@ static void q6apm_put_audioreach_graph(struct kref *ref)
+ 	graph = container_of(ref, struct audioreach_graph, refcount);
+ 	apm = graph->apm;
+ 
++	lockdep_assert_held(&apm->graph_lock);
+ 	audioreach_graph_mgmt_cmd(graph, APM_CMD_GRAPH_CLOSE);
+-
+-	mutex_lock(&apm->lock);
+-	graph = idr_remove(&apm->graph_idr, graph->id);
+-	mutex_unlock(&apm->lock);
++	idr_remove(&apm->graph_idr, graph->id);
+ 
+ 	kfree(graph->graph);
+ 	kfree(graph);
+ }
+ 
++static void q6apm_put_graph_ref(struct audioreach_graph *graph)
++{
++	guard(mutex)(&graph->apm->graph_lock);
++	kref_put(&graph->refcount, q6apm_put_audioreach_graph);
++}
++
+ 
+ static int q6apm_get_apm_state(struct q6apm *apm)
+ {
+@@ -734,7 +739,7 @@ struct q6apm_graph *q6apm_graph_open(struct device *dev, q6apm_cb cb,
+ 
+ 	ar_graph = q6apm_get_audioreach_graph(apm, graph_id);
+ 	if (IS_ERR(ar_graph)) {
+-		dev_err(dev, "No graph found with id %d\n", graph_id);
++		dev_err(dev, "Failed to open audio graph %d: %pe\n", graph_id, ar_graph);
+ 		return ERR_CAST(ar_graph);
+ 	}
+ 
+@@ -784,7 +789,7 @@ struct q6apm_graph *q6apm_graph_open(struct device *dev, q6apm_cb cb,
+ free_graph:
+ 	kfree(graph);
+ put_ar_graph:
+-	kref_put(&ar_graph->refcount, q6apm_put_audioreach_graph);
++	q6apm_put_graph_ref(ar_graph);
+ 	return ERR_PTR(ret);
+ }
+ EXPORT_SYMBOL_GPL(q6apm_graph_open);
+@@ -794,7 +799,7 @@ int q6apm_graph_close(struct q6apm_graph *graph)
+ 	struct audioreach_graph *ar_graph = graph->ar_graph;
+ 
+ 	graph->ar_graph = NULL;
+-	kref_put(&ar_graph->refcount, q6apm_put_audioreach_graph);
++	q6apm_put_graph_ref(ar_graph);
+ 	gpr_free_port(graph->port);
+ 	kfree(graph);
+ 
+@@ -890,6 +895,7 @@ static int apm_probe(gpr_device_t *gdev)
+ 	if (!apm)
+ 		return -ENOMEM;
+ 
++	mutex_init(&apm->graph_lock);
+ 	mutex_init(&apm->lock);
+ 	apm->dev = dev;
+ 	apm->gdev = gdev;
+diff --git a/sound/soc/qcom/qdsp6/q6apm.h b/sound/soc/qcom/qdsp6/q6apm.h
+index 9092359ccf909f20a440e1d73bd2b9c20344505a..6976b0e399150f9f524d713a170fbe8b4752bebc 100644
+--- a/sound/soc/qcom/qdsp6/q6apm.h
++++ b/sound/soc/qcom/qdsp6/q6apm.h
+@@ -58,7 +58,7 @@ struct q6apm {
+ 	wait_queue_head_t wait;
+ 	struct gpr_ibasic_rsp_result_t result;
+ 
+-	struct mutex cmd_lock;
++	struct mutex graph_lock;	/* graph ID allocation and lifetime */
+ 	struct mutex lock;
+ 	uint32_t state;
+ 

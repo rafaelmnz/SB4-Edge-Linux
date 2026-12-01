@@ -914,7 +914,7 @@ index 77a2d1f6700d..1fbd7b3305a8 100644
  		line -= vactive_start;
  	else if (line > vactive_end)
 diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c
-index 0a6be69a3e83..796749798fb7 100644
+index 0a6be69a3e83..57076949b5b6 100644
 --- a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c
 +++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c
 @@ -36,6 +36,18 @@
@@ -936,7 +936,7 @@ index 0a6be69a3e83..796749798fb7 100644
  #define DPU_DEBUG_ENC(e, fmt, ...) DRM_DEBUG_ATOMIC("enc%d " fmt,\
  		(e) ? (e)->base.base.id : -1, ##__VA_ARGS__)
  
-@@ -2100,6 +2112,35 @@ void dpu_encoder_prepare_for_kickoff(struct drm_encoder *drm_enc)
+@@ -2100,6 +2112,31 @@ void dpu_encoder_prepare_for_kickoff(struct drm_encoder *drm_enc)
  		dpu_encoder_prep_dsc(dpu_enc, dpu_enc->dsc);
  }
  
@@ -944,27 +944,23 @@ index 0a6be69a3e83..796749798fb7 100644
 + * dpu_encoder_get_vrr_min_fps - sb4edge: minimum refresh for AVR, or 0 when VRR is not in use
 + * @drm_enc: encoder
 + *
-+ * Non-zero only when msm.vrr is set, the CRTC has VRR_ENABLED and the connector reports
-+ * vrr_capable with an EDID refresh range (display_info.monitor_range).
++ * The connector must advertise a minimum refresh rate. VRR must be enabled
++ * by the CRTC or forced by msm.vrr=3.
 + */
 +u32 dpu_encoder_get_vrr_min_fps(struct drm_encoder *drm_enc)
 +{
 +	struct dpu_encoder_virt *dpu_enc = to_dpu_encoder_virt(drm_enc);
 +	struct drm_connector *conn = dpu_enc->connector;
-+	struct drm_object_properties *props;
-+	u64 capable = 0;
-+	int i;
++	u64 capable;
 +
-+	if (!msm_vrr_mode || !conn || !conn->vrr_capable_property || !drm_enc->crtc || !drm_enc->crtc->state)
++	if (!msm_vrr_mode || !conn || !conn->base.properties ||
++	    !conn->vrr_capable_property || !drm_enc->crtc || !drm_enc->crtc->state)
 +		return 0;
 +	if (msm_vrr_mode != 3 && !drm_enc->crtc->state->vrr_enabled)
 +		return 0;
-+	/* vrr_capable is immutable: its value lives in the object's property list (no atomic state) */
-+	props = conn->base.properties;
-+	for (i = 0; props && i < props->count; i++)
-+		if (props->properties[i] == conn->vrr_capable_property)
-+			capable = props->values[i];
-+	if (!capable)
++	if (drm_object_immutable_property_get_value(&conn->base,
++						    conn->vrr_capable_property,
++						    &capable) || !capable)
 +		return 0;
 +	return conn->display_info.monitor_range.min_vfreq;
 +}
@@ -997,10 +993,10 @@ index 61b22d949454..ac212478affb 100644
  	enum dpu_enc_split_role split_role;
  	enum dpu_intf_mode intf_mode;
 diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_vid.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_vid.c
-index 2ac517db50fc..15444c573e30 100644
+index 2ac517db50fc..0dc3b45148b8 100644
 --- a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_vid.c
 +++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_vid.c
-@@ -327,11 +327,56 @@ static void dpu_encoder_phys_vid_setup_timing_engine(
+@@ -327,11 +327,59 @@ static void dpu_encoder_phys_vid_setup_timing_engine(
  	if (phys_enc->hw_pp->merge_3d)
  		phys_enc->hw_pp->merge_3d->ops.setup_3d_mode(phys_enc->hw_pp->merge_3d, intf_cfg.mode_3d);
  
@@ -1033,6 +1029,9 @@ index 2ac517db50fc..15444c573e30 100644
 +		return;
 +
 +	min_fps = dpu_encoder_get_vrr_min_fps(phys_enc->parent);
++	if (!min_fps && phys_enc->avr_mode == DPU_INTF_AVR_OFF)
++		return;
++
 +	fps = drm_mode_vrefresh(&phys_enc->cached_mode);
 +	if (min_fps && fps > min_fps)
 +		want = msm_vrr_mode == 2 ? DPU_INTF_AVR_ONE_SHOT : DPU_INTF_AVR_CONTINUOUS;
@@ -1057,7 +1056,7 @@ index 2ac517db50fc..15444c573e30 100644
  static void dpu_encoder_phys_vid_vblank_irq(void *arg)
  {
  	struct dpu_encoder_phys *phys_enc = arg;
-@@ -559,6 +604,8 @@ static void dpu_encoder_phys_vid_prepare_for_kickoff(
+@@ -559,6 +607,8 @@ static void dpu_encoder_phys_vid_prepare_for_kickoff(
  	drm_enc = phys_enc->parent;
  
  	ctl = phys_enc->hw_ctl;
@@ -1066,7 +1065,7 @@ index 2ac517db50fc..15444c573e30 100644
  	if (!ctl->ops.wait_reset_status)
  		return;
  
-@@ -602,6 +649,9 @@ static void dpu_encoder_phys_vid_disable(struct dpu_encoder_phys *phys_enc)
+@@ -602,6 +652,9 @@ static void dpu_encoder_phys_vid_disable(struct dpu_encoder_phys *phys_enc)
  	}
  
  	spin_lock_irqsave(phys_enc->enc_spinlock, lock_flags);
@@ -1076,7 +1075,7 @@ index 2ac517db50fc..15444c573e30 100644
  	phys_enc->hw_intf->ops.enable_timing(phys_enc->hw_intf, 0);
  	if (dpu_encoder_phys_vid_is_master(phys_enc))
  		dpu_encoder_phys_inc_pending(phys_enc);
-@@ -665,6 +715,9 @@ static void dpu_encoder_phys_vid_handle_post_kickoff(
+@@ -665,6 +718,9 @@ static void dpu_encoder_phys_vid_handle_post_kickoff(
  		phys_enc->hw_intf->ops.enable_timing(phys_enc->hw_intf, 1);
  		spin_unlock_irqrestore(phys_enc->enc_spinlock, lock_flags);
  		phys_enc->enable_state = DPU_ENC_ENABLED;
