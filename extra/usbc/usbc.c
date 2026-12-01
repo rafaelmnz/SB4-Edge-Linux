@@ -622,17 +622,12 @@ static void step(struct port *p, double t)
 {
 	uint32_t pdo[7];
 	int a = rd1(p, 0x0E), s = rd1(p, 0x1C), type, nobj, pos;
+	int settled = t - p->cmd_t >= SETTLE;
 
 	if (a < 0 || s < 0)
 		return;
 	if (a == 0)
 		p->tx = 0;
-	altmode(p, t);
-	if (p->check_t && t >= p->check_t) {
-		p->check_t = 0;
-		if (!request(p, 0x06A0, &type, &nobj, &pos))
-			printf("port %d: contract now PDO %d\n", p->n, pos);
-	}
 	{
 		/* 0x11's high nibble says what is attached, when it says anything. */
 		int r = rd1(p, 0x11);
@@ -651,20 +646,26 @@ static void step(struct port *p, double t)
 			p->orient_t = t;
 		}
 	}
-	if (t - p->cmd_t < SETTLE)
-		return;
 	/*
-	 * Nothing attached any more: drop DP and put the retimer back in reset. A DP adapter that was
-	 * already powered when the service started (orient_set 0) still has DP to tear down; the
-	 * controller opens the provider switch itself on unplug, so this is the only path that sees it.
+	 * An attachment recovered at startup can have no orientation set. Clear its state too,
+	 * before polling the previous partner's alt-mode status or its PD contract.
 	 */
-	if (a == 0 && s == 0 && (p->orient_set > 0 || p->dp_on) && t - p->sink_t >= FRESH &&
-	    t - p->source_t >= FRESH) {
+	if (settled && a == 0 && s == 0 && (p->attach_t || p->orient_set > 0 || p->dp_on) &&
+	    t - p->sink_t >= FRESH && t - p->source_t >= FRESH) {
 		if (p->dp_on)
 			printf("port %d: partner gone, DP off\n", p->n);
 		alt_reset(p);
 		set_orientation(p, 0);
+		p->check_t = 0;
 	}
+	altmode(p, t);
+	if (p->check_t && t >= p->check_t) {
+		p->check_t = 0;
+		if (!request(p, 0x06A0, &type, &nobj, &pos))
+			printf("port %d: contract now PDO %d\n", p->n, pos);
+	}
+	if (!settled)
+		return;
 	/* A charger on a port we power: VBUS off at once. */
 	if (s & 0x01 && t - p->source_t < FRESH) {
 		command(p, 0x00, "charger on a port we power, VBUS off", a, s);

@@ -1,0 +1,11 @@
+diff --git a/arch/arm64/boot/dts/qcom/x1-samsung-galaxy-book4-edge.dtsi b/arch/arm64/boot/dts/qcom/x1-samsung-galaxy-book4-edge.dtsi
+--- a/arch/arm64/boot/dts/qcom/x1-samsung-galaxy-book4-edge.dtsi
++++ b/arch/arm64/boot/dts/qcom/x1-samsung-galaxy-book4-edge.dtsi
+@@ -1270,6 +1270,7 @@
+ 	edp0_hpd_default: edp0-hpd-default-state {
+ 		pins = "gpio119";
+ 		function = "edp0_hot";
++		/delete-property/ bias-disable;
+ 		bias-pull-down;
+ 		input-enable;
+ 		drive-strength = <2>;

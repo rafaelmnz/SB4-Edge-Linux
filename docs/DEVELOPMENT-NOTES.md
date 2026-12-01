@@ -809,6 +809,10 @@ in each user's gtk.css and /etc/skel,
   position-invalidated signal instead of a 75 ms poll (13 wakeups/s per extra monitor), with a one-shot 500 ms
   re-check while a menu of a revealed bar is open; monitors-changed rebuilds only the secondary panels whose monitor
   changed geometry or scale (each full rebuild left work behind). See the extension's CHANGELOG.md.
+- Book 4 Edge Tweaks (2026-11-30): added an **Edit screenshot** toggle beside **Show Pointer**. It starts off,
+  is disabled during screen recording, and uses GNOME Shell's saved-screenshot signal for area, screen, and
+  window captures. Gradia 1.14 rejects D-Bus Open calls, so the extension runs the command from Gradia's
+  desktop entry with Flatpak file forwarding intact. See [Gradia issue #382](https://github.com/AlexanderVanhee/Gradia/issues/382).
 - Book 4 Edge Tweaks (2026-11-22): display name without "XR" (uuid sb4edge-tweaks-xr@sb4edge and schema unchanged,
   so settings carry over). New feature `keyboard` from Keyboard Informer (kbd-informer@digitalspace.name, GPL-3.0):
   GNOME's OSD for Caps/Num Lock driven by the keymap's state signal and "Caps"/"Num" in every top bar; the
@@ -1028,3 +1032,64 @@ in each user's gtk.css and /etc/skel,
   keyboard, battery, camera, SD card, and Iris checks used by the remaster.
 - The updater installs the rc5 package with matching battery, keyboard, USB-C, and CDSP modules. Existing
   kernels remain selectable in GRUB. The battery driver retains the suspend polling change.
+
+## 2026-11-29 Reduce battery polling and display commit work
+
+- Cache the EC pack metadata for 60 seconds. Refresh at probe and resume, when AC or pack presence changes,
+  or when required capacity or voltage information is missing. Keep the five-second telemetry and the two-read
+  validation of multi-byte values. A normal telemetry poll now reads 18 EC bytes instead of 34.
+- The MSM display patch reads the immutable VRR capability via DRM's helper and skips refresh-rate calculation
+  when AVR is already off and the connector supplies no eligible minimum. Switching off active AVR still reaches
+  the hardware update.
+- The full patch series applied on 7.4-rc5. The MSM and EC battery modules built on Apple Silicon against that
+  ABI. A mocked EC test exercised probe, a cached poll, retry after an I2C error, AC change, resume, and the
+  design-capacity fallback. Hardware power and display measurements are pending.
+- The USB-C helper recorded about 103 context switches per second over one 12-second sample. Its documented
+  brief sink-detection window makes interrupt-driven attach detection a candidate for hardware investigation.
+
+## 2026-11-30 Suspend drain and driver error handling
+
+- On 7.4-rc5, a closed-lid s2idle cycle ran for 2 h 57 min, from about 40% to 3% on battery.
+  The Qualcomm AOSD, CXSD, and DDR sleep counters stayed at zero. The PCIe L2 timeout also appeared
+  in a second, one-minute cycle. The timeout path still stops the PCIe link and deinitializes the host.
+- Audio patch 0013 propagates a rejected AudioReach graph open to ALSA and removes the failed graph
+  so a later open can retry. A graph mutex also protects shared references across open and close.
+  A mocked command test verified rejected open, concurrent retry, and last-reference close.
+- Wi-Fi patch 0014 keeps the device-level debugfs files across firmware restarts so resume does
+  not try to create them again. A mocked test verified repeated registration and recreation after teardown.
+- The shared Hamoa eDP hot-plug pin state added `bias-disable`, which merged with the Samsung board's
+  `bias-pull-down`. Patch 0015 deletes the inherited property and keeps the board's pull-down. This fixes
+  the invalid pin configuration at probe.
+- The three patches applied and built on Apple Silicon in the kernel build container. The AudioReach and
+  ath12k modules matched the 7.4.0-rc5-sb4edge release string. The 14-inch and 16-inch DTBs each contained
+  only `bias-pull-down` for the eDP hot-plug pin. Hardware validation and standby drain isolation are pending.
+
+## 2026-11-30 Slow charging after wake
+
+- After plugging in during a low-battery wake and rebooting into 7.4-rc5, the battery charged at about 23 W.
+  An earlier 7.4-rc4 session on the same laptop logged a median of 51 W while charging from 2% to 32%.
+- The active S2MM006 USB-PD request was 20 V / 3 A. The ISL9241 charge current limit read `0x05c8`,
+  consistent with the SBS pack measuring 1.477 A at 30.75 °C. The source of the lower limit is unknown.
+  The installed USB-C helper handles the PD controller, while the battery driver uses the EC mailbox.
+- A same-port replug restored the 20 V / 3 A contract and the charge current limit still read `0x05c8`.
+  Earlier 7.4-rc4 logs also show about 22 W at low charge on both ports, including a 20 V / 3.25 A
+  contract on port 1. The slow mode predates 7.4-rc5.
+- With the same charger and cable moved to port 1 at 21% battery, the active request was again 20 V / 3 A.
+  The ISL9241 limit and measured 1.477 A battery current remained the same across ports.
+
+## 2026-11-30 USB-C detach after startup
+
+- An RTL9210B enclosure was absent from the USB tree on port 1 and mounted over port 0 at 10 Gb/s with UAS.
+  The port 1 controller reported an empty port, while the helper still polled alternate-mode status `0xdc03`
+  about once per second after unplugging a charger that had been attached when the service started.
+- The USB-C helper now discards a recovered attachment on confirmed detach even if no orientation was set.
+  It also clears the old PD check before alternate-mode polling. The arm64 helper built on the Mac Studio.
+  A simulated unplug verified the stale state is cleared, a subsequent disk gets VBUS, and an attached charger
+  retains its session. The installed build stopped the stale messages and negotiated the charger on port 0.
+  The port 1 disk retest still showed no controller attachment and no USB enumeration.
+- After a full reboot with the updated helper, the same SSD mounted on port 1 with UAS at 10 Gb/s. The
+  USB-C helper also handled a subsequent port 1 attach during that boot. The charger on port 0 kept its
+  20 V / 3 A contract. At 52% battery the pack received about 23.4 W with the same 1.48 A charger limit.
+- Omarchy carries a native interrupt-driven S2MM006 driver for the X1 models. It has different connector and
+  interrupt wiring, plus suspend and resume changes. This helper fix keeps the current device tree and avoids
+  swapping the Type-C stack in a USB storage test. [Omarchy driver series](https://github.com/omacom/omarchy-pkgs/pull/2968)
