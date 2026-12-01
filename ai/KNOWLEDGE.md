@@ -72,6 +72,9 @@ implemented but not tested on hardware; **[open]** not solved.
   confirms it. Also: energy_* (charge x design voltage) and power_now are exported, so tools that only read
   energy values (Resources showed "Design Capacity N/A") work; UPower then takes the rate from power_now.
   No EC register for the cycle count is known (Resources: "Charge Cycles N/A").
+  Battery metadata (design voltage and design/full charge capacity) refreshes every minute, after wake, and when
+  battery presence or AC power changes. Live charge, current, voltage and status still refresh every five seconds.
+  Between metadata refreshes a typical poll reads 18 EC bytes, down from 34.
 - Charging hardware: two **S2MM006** PD controllers (Samsung PDIC) at 0x33 on two I2C buses; **ISL9241** charger
   (0x09) and SBS gauge (0x0b) on i2c20. The PD controller waits for the host to close the **charger input switch**
   (cmd 0x12) after attach, as Windows EmuEc.sys does; without it a charger plugged after boot is ignored.
@@ -83,6 +86,11 @@ implemented but not tested on hardware; **[open]** not solved.
   PHY. Devicetree graph: pmic_glink -> retimer -> QMP PHY (`patches/sb4edge-local/x1-samsung-galaxy-book4-edge-retimers.dtsi`).
 - The ADSP does **not** send altmode/orientation notifications on this machine, so userspace (`sb4edge-usbc`) reads
   the PD controller and pushes orientation/mode (gb4e_typec module, pmic_glink_altmode `inject` sysfs patch).
+- A charger already connected when `sb4edge-usbc` starts can leave an attachment timestamp without a saved
+  retimer orientation. After confirmed detach, clear the timestamp and pending PD check before polling alternate
+  modes. The fix passed simulated detach and reattach tests. After installation, the stale messages stopped.
+  The original port still reported no attachment until a full reboot. After that the SSD mounted on this port
+  at 10 Gb/s on boot and after a hot-plug.
 - **SuperSpeed** [verified, both ports, both orientations]: works on hot-plug. A device already plugged at boot
   stayed at 480M because no orientation was ever set; fix: at service start, cycle VBUS once on powered ports
   (skipped if a mounted filesystem lives behind that port, so a live USB keeps power). Note: many USB-C cables are
@@ -168,6 +176,8 @@ implemented but not tested on hardware; **[open]** not solved.
 - ADSP AudioReach. Four speakers: **WSA883x** (not WSA884x as in early DTs) at SoundWire addr 1/2 on two masters
   (tweeters / woofers). Topology `X1E80100-GalaxyBook4Edge-tplg.bin`, four-speaker UCM (`overlay/audio`), PipeWire
   upmix. Volume cap raised (mainline -3 dB ~ half of Windows loudness).
+- A DSP-rejected graph open on resume led to repeated format errors because the driver cached the rejected
+  graph. Patch 0013 returns the open error to ALSA and drops the failed graph so a later open can retry.
 - Headphone jack (wcd938x) [verified]. A UCM include missing from Ubuntu's alsa-ucm-conf made alsaucm reject the
   whole profile: ship a local copy.
 - Microphones [verified]: DMIC0 + DMIC1 only. The VA capture graph only starts with **4 channels** (patched BE fixed
@@ -203,7 +213,9 @@ implemented but not tested on hardware; **[open]** not solved.
   its 11d scan; the udev rule does not fire (no new phy), and every auth then timed out ("send auth ... try 3/3",
   CONN_FAILED) for 5+ minutes (2026-11-24). /usr/lib/systemd/system-sleep/sb4edge-wifi-country re-sends COUNTRY on
   resume; it first sets another country because cfg80211 drops a user hint equal to the current one, which would
-  never reach ath12k_reg_notifier. Tested while connected: the driver applied CA then US, no disconnect.
+  never reach ath12k_reg_notifier. Tested while connected: the driver applied CA then US, no disconnect. The
+  resume hook waits for both requests in the foreground so they complete before systemd ends the sleep service.
+- Patch 0014 creates the device-level debugfs files once per SoC directory so firmware restart can reuse them.
 - MAC: the board data has no MAC, so the firmware picks a new 00:03:7f:12:xx:xx each boot (ethtool -P changes too).
   Captive portals then ask to log in after every restart. zz-sb4edge-wifi-mac.conf sets
   wifi.cloned-mac-address=stable (per network, from /var/lib/NetworkManager/secret_key).
@@ -310,6 +322,10 @@ implemented but not tested on hardware; **[open]** not solved.
   platform sleep, compare pre/post entries and ticks in `journalctl -t sb4edge-sleep-stats` with UPower charge
   history after the first two post-resume polls. On this X1E the counter runs at 19.2 MHz. Divide the tick delta by
   19,200,000 for seconds in each firmware state. Overlapping states should be interpreted separately.
+- A 7.4-rc5 closed-lid cycle on 2026-11-30 used about 37 percentage points in 2 h 57 min. The firmware AOSD,
+  CXSD, and DDR counters stayed at zero. The cause of the stalled platform sleep states is still open.
+- The Galaxy Book4 Edge eDP hot-plug pin uses a pull-down. Patch 0015 removes the inherited `bias-disable`
+  from the shared Hamoa state to resolve the pin configuration conflict at probe.
 - The PMIC RTC (rtc-pm8xxx) is read-only on this laptop and keeps no time across boots (it reads 2024-07-05):
   install fake-hwclock (or anything that restores a saved time early), otherwise NTS time sync fails its certificate
   checks until the clock is stepped, and early logs carry wrong dates.
@@ -393,6 +409,8 @@ implemented but not tested on hardware; **[open]** not solved.
   rustdesk-window; settings schema org.gnome.shell.extensions.sb4edge-tweaks-xr (same key names as the old ones).
   Also `panels`, `accessibility` (below) and `keyboard`. Must be listed before hidetopbar in enabled-extensions.
   Shown as "Book 4 Edge Tweaks" (2026-11-22; uuid and schema keep the old -xr name so settings carry over).
+  The screenshot feature adds an **Edit screenshot** toggle beside **Show Pointer**. It opens the saved image
+  in Gradia and is disabled during screen recording.
 - **Lock-key popup stole focus** [verified 2026-11-22]: the Caps/Num Lock popup was OpenLogi's (MX Master 3S tool),
   not GNOME's; it asks for a layer-shell overlay GNOME does not support, so it opens as a normal window and takes
   keyboard focus (typing lost while shown). Fix: `lock_key_notifications = false` in OpenLogi's config. The `keyboard`

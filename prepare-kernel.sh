@@ -24,4 +24,10 @@ for p in /work/patches/kernel/00{06,07,08,09,10}-*.patch; do $G apply "$p"; done
 $G apply /work/patches/kernel/0011-wifi-ath12k-reset-the-fw-stats-state-before-every-re.patch
 # ath12k: a channel switch (vdev restart) counted the vdev as started again, so every station dump then waited 3 s.
 $G apply /work/patches/kernel/0012-wifi-ath12k-don-t-count-a-vdev-restart-as-another-st.patch
+# AudioReach: let ALSA retry a rejected DSP graph open and serialize graph lifetime.
+$G apply /work/patches/kernel/0013-ASoC-qcom-q6apm-propagate-graph-open-errors.patch
+# ath12k: keep debugfs entries tied to the device across firmware restarts.
+$G apply /work/patches/kernel/0014-wifi-ath12k-create-device-debugfs-once.patch
+# The shared eDP HPD pin state now supplies bias-disable. Keep the board's pull-down.
+$G apply /work/patches/kernel/0015-arm64-dts-qcom-fix-sb4edge-edp-hpd-bias.patch
 $G log --oneline -4

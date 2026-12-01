@@ -1,0 +1,41 @@
+diff --git a/drivers/net/wireless/ath/ath12k/core.h b/drivers/net/wireless/ath/ath12k/core.h
+index 99d71dab7c04cc5e686485f1b520171047d0f6c4..6e674d1440324639fb18b11c7d816bb832291f6b 100644
+--- a/drivers/net/wireless/ath/ath12k/core.h
++++ b/drivers/net/wireless/ath/ath12k/core.h
+@@ -1043,6 +1043,7 @@ struct ath12k_base {
+ 	enum ath12k_dfs_region dfs_region;
+ #ifdef CONFIG_ATH12K_DEBUGFS
+ 	struct dentry *debugfs_soc;
++	bool debugfs_pdev_created;
+ #endif
+ 
+ 	unsigned long dev_flags;
+diff --git a/drivers/net/wireless/ath/ath12k/debugfs.c b/drivers/net/wireless/ath/ath12k/debugfs.c
+index 12791e267d1a8bc2b473de9c172099445531b8e2..2923a3010d7c63b2d81df028b09770488be5d4e2 100644
+--- a/drivers/net/wireless/ath/ath12k/debugfs.c
++++ b/drivers/net/wireless/ath/ath12k/debugfs.c
+@@ -1294,11 +1294,16 @@ static const struct file_operations fops_device_dp_stats = {
+ 
+ void ath12k_debugfs_pdev_create(struct ath12k_base *ab)
+ {
++	/* The same SoC directory survives firmware restart and suspend. */
++	if (IS_ERR_OR_NULL(ab->debugfs_soc) || ab->debugfs_pdev_created)
++		return;
++
+ 	debugfs_create_file("simulate_fw_crash", 0600, ab->debugfs_soc, ab,
+ 			    &fops_simulate_fw_crash);
+ 
+ 	debugfs_create_file("device_dp_stats", 0600, ab->debugfs_soc, ab,
+ 			    &fops_device_dp_stats);
++	ab->debugfs_pdev_created = true;
+ }
+ 
+ void ath12k_debugfs_soc_create(struct ath12k_base *ab)
+@@ -1331,6 +1336,7 @@ void ath12k_debugfs_soc_destroy(struct ath12k_base *ab)
+ {
+ 	debugfs_remove_recursive(ab->debugfs_soc);
+ 	ab->debugfs_soc = NULL;
++	ab->debugfs_pdev_created = false;
+ 	/* We are not removing ath12k directory on purpose, even if it
+ 	 * would be empty. This simplifies the directory handling and it's
+ 	 * a minor cosmetic issue to leave an empty ath12k directory to

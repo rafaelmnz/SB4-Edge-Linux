@@ -34,6 +34,7 @@
 
 #include <linux/delay.h>
 #include <linux/i2c.h>
+#include <linux/jiffies.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
 #include <linux/pm.h>
@@ -42,6 +43,7 @@
 
 #define DRV_NAME		"samsung_galaxybook_battery"
 #define POLL_INTERVAL_S		5
+#define INFO_POLL_INTERVAL_S	60
 
 /* Mbox framing */
 #define MBOX_WRITE_PREFIX	0x40
@@ -95,6 +97,8 @@ struct sgb_bat {
 	bool	present;
 	bool	ac_online;
 	bool	have_data;
+	u16	full_charge_mah;	/* raw value, before the design-capacity fallback */
+	unsigned long next_info_poll;
 	int	pending_charge;		/* sb4edge: a jump not yet confirmed by a second poll (µAh, -1 = none) */
 };
 
@@ -342,11 +346,43 @@ static int sgb_set_limit(struct sgb_bat *b, int pct)
 /* Poll work: read EC regs and update cached values                     */
 /* ------------------------------------------------------------------ */
 
+static int sgb_refresh_battery_info(struct sgb_bat *b)
+{
+	u8 af[4], vl[4];
+	u16 design, full, voltage_mv;
+	int ret;
+
+	ret = sgb_ec_read_block_stable(b->client, EC_REG_B1AF, af, sizeof(af));
+	if (ret)
+		return ret;
+	ret = sgb_ec_read_block_stable(b->client, EC_REG_B1VL, vl, sizeof(vl));
+	if (ret)
+		return ret;
+
+	/* On this model B1AF holds design capacity first, then full charge. */
+	design = ((u16)af[0] << 8) | af[1];
+	full = ((u16)af[2] << 8) | af[3];
+	voltage_mv = ((u16)vl[0] << 8) | vl[1];
+	/* 0xFFFF indicates an uninitialised capacity. */
+	if (design == U16_MAX)
+		design = 0;
+	if (full == U16_MAX)
+		full = 0;
+
+	b->full_charge_mah = full;
+	b->charge_full = (full ? full : design) * 1000;
+	b->charge_full_design = design * 1000;
+	b->voltage_design = voltage_mv * 1000;
+	b->next_info_poll = jiffies + INFO_POLL_INTERVAL_S * HZ;
+	return 0;
+}
+
 static void sgb_poll_work(struct work_struct *w)
 {
 	struct sgb_bat *b = container_of(to_delayed_work(w), struct sgb_bat, poll);
-	u8 flags, b1st, rr[4], pv[4], af[4], vl[4];
-	u16 remaining, voltage, design_c, fullchg_c, design_v;
+	u8 flags, b1st, rr[4], pv[4];
+	u16 remaining, voltage, fullchg_c;
+	bool present, ac_online;
 	s16 current_ma;
 	int ret;
 
@@ -364,12 +400,16 @@ static void sgb_poll_work(struct work_struct *w)
 	ret = sgb_ec_read_block_stable(b->client, EC_REG_B1PV, pv, 4);
 	if (ret)
 		goto err;
-	ret = sgb_ec_read_block_stable(b->client, EC_REG_B1AF, af, 4);
-	if (ret)
-		goto err;
-	ret = sgb_ec_read_block_stable(b->client, EC_REG_B1VL, vl, 4);
-	if (ret)
-		goto err;
+	present = !!(flags & FLAG_B1EX);
+	ac_online = !!(flags & FLAG_ACEX);
+	if (!b->have_data || !b->charge_full || !b->voltage_design ||
+	    b->present != present || b->ac_online != ac_online ||
+	    time_after_eq(jiffies, b->next_info_poll)) {
+		ret = sgb_refresh_battery_info(b);
+		if (ret)
+			goto err;
+	}
+	fullchg_c = b->full_charge_mah;
 
 	/*
 	 * DSDT _BST does `ByteSwap16(B1RR >> 16)` — that's the big-endian
@@ -379,22 +419,10 @@ static void sgb_poll_work(struct work_struct *w)
 	remaining  = ((u16)rr[2] << 8) | rr[3];		/* mAh */
 	voltage    = ((u16)pv[2] << 8) | pv[3];		/* mV */
 	current_ma = (s16)(((u16)pv[0] << 8) | pv[1]);	/* signed mA */
-	/*
-	 * sb4edge: on the Galaxy Book4 Edge 16 the words are the other way round: checked against the
-	 * smart battery itself (SBS DesignCapacity 3900 mAh, FullChargeCapacity 3202 mAh), so the
-	 * upper word is the full-charge capacity and the lower word the design capacity.
-	 */
-	fullchg_c  = ((u16)af[2] << 8) | af[3];		/* mAh */
-	design_c   = ((u16)af[0] << 8) | af[1];		/* mAh */
-	design_v   = ((u16)vl[0] << 8) | vl[1];		/* mV */
 
 	/* 0xFFFF == "unknown / uninitialised" per DSDT convention */
-	if (remaining == 0xFFFF)
+	if (remaining == U16_MAX)
 		remaining = 0;
-	if (design_c == 0xFFFF)
-		design_c = 0;
-	if (fullchg_c == 0xFFFF)
-		fullchg_c = 0;
 
 	/*
 	 * sb4edge: the charge moves by a few mAh per 5 s poll. A jump of more than 5 % of the full charge is only
@@ -415,14 +443,11 @@ static void sgb_poll_work(struct work_struct *w)
 		}
 	}
 
-	b->present            = !!(flags & FLAG_B1EX);
-	b->ac_online          = !!(flags & FLAG_ACEX);
+	b->present            = present;
+	b->ac_online          = ac_online;
 	b->voltage_now        = (int)voltage   * 1000;		/* mV -> µV */
-	b->voltage_design     = (int)design_v  * 1000;
 	b->current_now        = (int)current_ma * 1000;		/* mA -> µA */
 	b->charge_now         = (int)remaining * 1000;		/* mAh -> µAh */
-	b->charge_full        = (int)(fullchg_c ? fullchg_c : design_c) * 1000;
-	b->charge_full_design = (int)design_c  * 1000;
 
 	/*
 	 * sb4edge: bit 3 is the ACPI _BST "charge limiting" bit, not "full". The EC sets it whenever the
@@ -700,6 +725,8 @@ static int sgb_resume(struct device *dev)
 {
 	struct sgb_bat *b = dev_get_drvdata(dev);
 
+	/* Suspend drained the worker. Refresh pack information on the first poll. */
+	b->next_info_poll = jiffies;
 	schedule_delayed_work(&b->poll, 0);
 	return 0;
 }
