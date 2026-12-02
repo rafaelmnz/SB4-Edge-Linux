@@ -68,10 +68,13 @@ by one: when you move or rename a file, update its line there too (and `debian-t
 
 ## 5. Every change, in order
 
-1. Check what is there now: `dpkg -S <path>` (who owns it), and the repo file it should come from.
+1. Check what is there now: `tools/drift-check.sh` (read-only, no root), `dpkg -S <path>` (who owns it), and the
+   repo file it should come from.
 2. Change the repo first, on a branch.
 3. Install, then verify the installed file matches the repo and the service, rule or hook actually runs (journal).
-4. Remove whatever the change replaced: old script names, units, `.wants` links, drop-ins.
+4. Remove whatever the change replaced: old script names, units, `.wants` links, drop-ins (add their old paths to
+   `debian-tweaks/legacy-paths`, `-` for a retired file). `tools/drift-check.sh` must end with "No drift."
+   A file that is on the system on purpose but not packaged goes in `tools/drift-allow`, with the reason.
 5. Run `scripts/check-secrets.sh` before any commit meant for GitHub.
 6. Tell the user what was installed or removed, by full path.
 
