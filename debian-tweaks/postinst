@@ -13,7 +13,11 @@ sum() { for f in "$@"; do [ -e "$f" ] && sha256sum "$f"; done 2>/dev/null | sha2
 
 # 1. Copies installed by hand at older locations (before this package): remove them when they match the packaged
 #    file after the path changes, otherwise move them aside so nothing is lost.
-norm() { sed -e 's#/usr/libexec/sb4edge-#/usr/lib/sb4edge/sb4edge-#g' -e 's#\.\./sb4edge-#/usr/lib/systemd/system/sb4edge-#g' "$1"; }
+# Old -> new paths (from legacy-paths) as a sed script, so a file that only names a moved file counts as unchanged.
+MAP=$(mktemp); trap 'rm -f "$MAP"' EXIT
+grep -v '^#' "$D/legacy-paths" | while IFS='	' read -r old new; do [ -n "$old" ] && printf 's#%s#%s#g\n' "$old" "$new"; done > "$MAP"
+echo 's#\.\./sb4edge-#/usr/lib/systemd/system/sb4edge-#g' >> "$MAP"
+norm() { sed -f "$MAP" "$1"; }
 # Text files that differ only in comments count as the same (older copies often have older comments).
 code() { norm "$1" | grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$'; }
 same() { cmp -s "$1" "$2" || norm "$1" | cmp -s - "$2" ||
@@ -30,6 +34,13 @@ grep -v '^#' "$D/legacy-paths" | while IFS='	' read -r old new; do
 		mkdir -p "$L$(dirname "$old")"; mv "$old" "$L$old"
 		say "moved aside $old -> $L$old (it differs from the packaged $new; check it, then delete it)"
 	fi
+done
+# Our conffiles that already existed (installed by hand) are kept by dpkg; the packaged version lands next to them
+# as .dpkg-dist. When the only differences are moved paths or comments, the kept copy is just older: use ours.
+# Real local settings (Wi-Fi country, fingerprint import, ...) stay, with dpkg's .dpkg-dist beside them.
+for f in $(dpkg-query --control-show sb4edge-tweaks conffiles 2>/dev/null | awk '{print $1}'); do
+	[ -f "$f.dpkg-dist" ] && [ -f "$f" ] || continue
+	if same "$f" "$f.dpkg-dist"; then mv -f "$f.dpkg-dist" "$f"; say "updated $f (only paths or comments differed)"; fi
 done
 # Enable links left pointing at a removed unit file.
 for l in /etc/systemd/system/*.wants/sb4edge-* /etc/systemd/user/*.wants/sb4edge-*; do
