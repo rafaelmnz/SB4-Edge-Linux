@@ -1,0 +1,15 @@
+Package: sb4edge-tweaks
+Version: @VERSION@
+Architecture: arm64
+Maintainer: rafaelmnz <69637001+rafaelmnz@users.noreply.github.com>
+Section: admin
+Priority: optional
+Installed-Size: @SIZE@
+Depends: libc6, python3, python3-evdev, python3-gi, iw, network-manager, udev, init-system-helpers (>= 1.60)
+Recommends: ntfs-3g, bindfs, zenity, ddcutil, systemd-ukify, stubble, python3-pefile, power-profiles-daemon, libnotify-bin, cryptsetup-bin, python3-nautilus
+Homepage: https://github.com/rafaelmnz/SB4-Edge-Linux
+Description: Samsung Galaxy Book4 Edge system tweaks
+ Scripts, systemd units, udev rules, sleep hooks, boot configuration
+ (GRUB, dracut, stubble) and audio and sensor settings that make Ubuntu
+ work on the Galaxy Book4 Edge (Snapdragon X Elite). Built from the
+ package/ tree of SB4-Edge-Linux.

@@ -65,12 +65,20 @@ rEFInd theme and EFI binaries (`refind/`), and the GNOME extension zips (unpacke
    path; the duplicate snapshots in system-tweaks were deleted (they matched, or differed only in comments, with
    this repo newer). Location changes were left for step 3 on purpose: they change what is installed, and only
    dpkg can remove the old copies cleanly on machines already installed.
-3. **Package**: `debian/` for `sb4edge-tweaks` built from `package/` (conffiles for `/etc`, `postinst` enabling units,
-   `postrm` cleaning up). In the same change: scripts from `/usr/libexec` and `/usr/sbin` to `/usr/lib/sb4edge/`
-   (keep `/usr/sbin/sb4edge-fingerprint-import` as a symlink, people type it), shipped units from
-   `/etc/systemd/system` to `/usr/lib/systemd/system`, drop-ins, udev, modules-load and modprobe files to `/usr/lib`,
-   unit `ExecStart` paths updated; split `/etc/default` defaults (package) from local values (system-tweaks).
-   `remaster.sh` installs the `.deb` instead of copying files; the updater installs it too.
+3. **Package** (done 2026-12-01): `./build-tweaks.sh` builds `out/sb4edge-tweaks_<version>_arm64.deb` from
+   `package/` and `debian-tweaks/`. Locations moved: scripts from `/usr/libexec` to `/usr/lib/sb4edge/` (the USB-C
+   helper too), shipped units and drop-ins from `/etc/systemd` to `/usr/lib/systemd`, udev, modules-load, modprobe,
+   sleep.conf and NetworkManager files to `/usr/lib`. `/usr/sbin/sb4edge-fingerprint-import` stays (GNOME Settings,
+   polkit and PAM call it by that path). `/etc/plymouth/plymouthd.conf` belongs to plymouth: shipped as
+   `/usr/share/sb4edge/plymouthd.conf`, copied in by `postinst`. `/etc/default` files stay as conffiles. `postinst`
+   removes the old hand-installed copies listed in `debian-tweaks/legacy-paths` (or moves changed ones to
+   `/var/lib/sb4edge/legacy/`), enables the units in `debian-tweaks/units` on first install (a unit that was off
+   stays off), reloads systemd/udev/D-Bus, and on upgrades rebuilds GRUB and the initramfs when their inputs
+   changed. The updater installs the package instead of single files.
+   Still to do: `remaster.sh` copies `package/` files one by one (new locations); switching it to install the
+   `.deb` needs a full ISO build to test (the fingerprint files go into a different image layer, and several steps
+   run right after a file is installed). The GNOME extensions are not in the package yet (unpacked by `remaster.sh`
+   and the updater).
 4. **Switch over**: on this machine, remove the hand-installed files, install the package, check every unit and hook
    runs, compare `dpkg -L` with the old file list.
 5. **Guard**: `tools/drift-check.sh` compares installed files with the package and lists strays (`sb4edge-*` files

@@ -6,7 +6,7 @@ ConditionFirmware=|device-tree-compatible(samsung,galaxy-book4-edge-14)
 
 [Service]
 ExecStartPre=/sbin/modprobe i2c-dev
-ExecStart=/usr/libexec/sb4edge-usbc
+ExecStart=/usr/lib/sb4edge/sb4edge-usbc
 Restart=on-failure
 RestartSec=5
 

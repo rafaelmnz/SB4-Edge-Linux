@@ -1,0 +1,14 @@
+#!/bin/sh
+# sb4edge-tweaks prerm: stop our services before removal. Not the sensors or Fluence services (stopping the ADSP
+# side can reset the laptop): they stop at the next shutdown.
+set -e
+if [ "$1" = remove ] && command -v pam-auth-update >/dev/null; then
+	pam-auth-update --package --remove sb4edge-fingerprint || true
+fi
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+	for u in $(grep -v '^#' /usr/share/sb4edge/tweaks/units | awk '$1 == "system" {print $2}'); do
+		case $u in sb4edge-sensors.service|sb4edge-fluence.service) continue ;; esac
+		deb-systemd-invoke stop "$u" >/dev/null 2>&1 || true
+	done
+fi
+exit 0

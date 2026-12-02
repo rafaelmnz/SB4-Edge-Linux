@@ -121,8 +121,7 @@ umount "$B/run"
 # openssh-server's postinst generated host keys inside the image: every machine would share them. Remove them and
 # generate per machine before sshd starts (ssh-keygen -A only creates missing keys).
 rm -f "$B"/etc/ssh/ssh_host_*
-mkdir -p "$B/etc/systemd/system/ssh.service.d"
-install -Dm644 /work/package/etc/systemd/system/ssh.service.d/sb4edge-hostkeys.conf "$B/etc/systemd/system/ssh.service.d/sb4edge-hostkeys.conf"
+install -Dm644 /work/package/usr/lib/systemd/system/ssh.service.d/sb4edge-hostkeys.conf "$B/usr/lib/systemd/system/ssh.service.d/sb4edge-hostkeys.conf"
 rm -rf "$B/var/lib/apt/lists"; mv /iso/apt-lists.orig "$B/var/lib/apt/lists"
 
 log "GNOME Settings + settings daemon with the sb4edge patches (out/gnome, build-gnome.sh)"
@@ -159,10 +158,10 @@ rm -f /iso/board-2.orig.bin "$B/$W/board.bin"
 # Use the in-kernel qcom_pd_mapper only (the userspace one races it for the servreg locator).
 ln -sf /dev/null "$B/etc/systemd/system/pd-mapper.service"
 # Bluetooth: the controller comes up unconfigured (no public address).
-install -Dm755 /work/package/usr/libexec/sb4edge-bt-addr "$B/usr/libexec/sb4edge-bt-addr"
-install -Dm644 /work/package/etc/systemd/system/sb4edge-bt-addr.service "$B/etc/systemd/system/sb4edge-bt-addr.service"
+install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-bt-addr "$B/usr/lib/sb4edge/sb4edge-bt-addr"
+install -Dm644 /work/package/usr/lib/systemd/system/sb4edge-bt-addr.service "$B/usr/lib/systemd/system/sb4edge-bt-addr.service"
 mkdir -p "$B/etc/systemd/system/bluetooth.target.wants"
-ln -sf ../sb4edge-bt-addr.service "$B/etc/systemd/system/bluetooth.target.wants/sb4edge-bt-addr.service"
+ln -sf /usr/lib/systemd/system/sb4edge-bt-addr.service "$B/etc/systemd/system/bluetooth.target.wants/sb4edge-bt-addr.service"
 # Keyboard: udev classifies it as a tablet pad (it also reports BTN_0/BTN_1 + ABS_VOLUME).
 install -Dm644 /work/package/usr/lib/udev/rules.d/61-sb4edge-keyboard.rules "$B/usr/lib/udev/rules.d/61-sb4edge-keyboard.rules"
 
@@ -176,35 +175,37 @@ install -Dm644 /work/out/samsung_galaxybook_kbd.ko "$B/usr/lib/modules/$KVER/upd
 # orientation/mode. Hubs kept awake (usbcore is built in): udev rule + cmdline for the installed system.
 install -Dm644 /work/out/gb4e_typec.ko "$B/usr/lib/modules/$KVER/updates/gb4e_typec.ko"
 install -Dm644 /work/out/sb4_cdsp_stats.ko "$B/usr/lib/modules/$KVER/updates/sb4_cdsp_stats.ko"
-install -Dm644 /work/package/etc/modules-load.d/sb4edge.conf "$B/etc/modules-load.d/sb4edge.conf"
+install -Dm644 /work/package/usr/lib/modules-load.d/sb4edge.conf "$B/usr/lib/modules-load.d/sb4edge.conf"
 install -Dm644 /work/package/usr/lib/udev/rules.d/63-sb4edge-usb-hub-pm.rules "$B/usr/lib/udev/rules.d/63-sb4edge-usb-hub-pm.rules"
 install -Dm644 /work/package/etc/default/grub.d/60-sb4edge.cfg "$B/etc/default/grub.d/60-sb4edge.cfg"
 # Sleep: s2idle (deep returns at once on X1E), and no suspend while an HDMI/USB-C monitor is
 # connected (the msm DP bridge does not come back after s2idle and GNOME freezes). The newest -sb4edge kernel stays
 # GRUB's default even when the archive brings a newer Ubuntu kernel.
-install -Dm644 /work/package/etc/systemd/sleep.conf.d/sb4edge-s2idle.conf "$B/etc/systemd/sleep.conf.d/sb4edge-s2idle.conf"
+install -Dm644 /work/package/usr/lib/systemd/sleep.conf.d/sb4edge-s2idle.conf "$B/usr/lib/systemd/sleep.conf.d/sb4edge-s2idle.conf"
 install -Dm755 /work/package/usr/lib/systemd/system-sleep/sb4edge-sleep-stats "$B/usr/lib/systemd/system-sleep/sb4edge-sleep-stats"
 install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-hdmi-sleep-guard "$B/usr/lib/sb4edge/sb4edge-hdmi-sleep-guard"
-install -Dm644 /work/package/etc/systemd/system/sb4edge-hdmi-sleep-guard.service "$B/etc/systemd/system/sb4edge-hdmi-sleep-guard.service"
+install -Dm644 /work/package/usr/lib/systemd/system/sb4edge-hdmi-sleep-guard.service "$B/usr/lib/systemd/system/sb4edge-hdmi-sleep-guard.service"
 mkdir -p "$B/etc/systemd/system/multi-user.target.wants"
-ln -sf ../sb4edge-hdmi-sleep-guard.service "$B/etc/systemd/system/multi-user.target.wants/sb4edge-hdmi-sleep-guard.service"
+ln -sf /usr/lib/systemd/system/sb4edge-hdmi-sleep-guard.service "$B/etc/systemd/system/multi-user.target.wants/sb4edge-hdmi-sleep-guard.service"
 install -Dm644 /work/package/etc/default/grub.d/zz-sb4edge-kernel.cfg "$B/etc/default/grub.d/zz-sb4edge-kernel.cfg"
 chroot "$B" depmod -a "$KVER"
-install -Dm644 /work/package/etc/modprobe.d/sb4edge-battery.conf "$B/etc/modprobe.d/sb4edge-battery.conf"
+install -Dm644 /work/package/usr/lib/modprobe.d/sb4edge-battery.conf "$B/usr/lib/modprobe.d/sb4edge-battery.conf"
 install -Dm644 /work/package/etc/dracut.conf.d/sb4edge-battery.conf "$B/etc/dracut.conf.d/sb4edge-battery.conf"
-install -Dm644 /work/package/etc/plymouth/plymouthd.conf "$B/etc/plymouth/plymouthd.conf"
+install -Dm644 /work/package/usr/share/sb4edge/plymouthd.conf "$B/usr/share/sb4edge/plymouthd.conf"
+# plymouth owns /etc/plymouth/plymouthd.conf (its "administrator customizations" file): copied there, not shipped.
+install -Dm644 /work/package/usr/share/sb4edge/plymouthd.conf "$B/etc/plymouth/plymouthd.conf"
 install -Dm644 /work/package/etc/dracut.conf.d/sb4edge-slim.conf "$B/etc/dracut.conf.d/sb4edge-slim.conf"
 install -Dm644 /work/package/etc/dracut.conf.d/sb4edge-qrtr.conf "$B/etc/dracut.conf.d/sb4edge-qrtr.conf"
 install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-wait-shell-exit "$B/usr/lib/sb4edge/sb4edge-wait-shell-exit"
-install -Dm644 /work/package/etc/systemd/user/org.gnome.Shell@.service.d/sb4edge-stop-timeout.conf "$B/etc/systemd/user/org.gnome.Shell@.service.d/sb4edge-stop-timeout.conf"
-for u in plymouth-reboot plymouth-poweroff plymouth-halt; do install -Dm644 /work/package/etc/systemd/system/plymouth-reboot.service.d/sb4edge-after-shell.conf "$B/etc/systemd/system/$u.service.d/sb4edge-after-shell.conf"; done
+install -Dm644 /work/package/usr/lib/systemd/user/org.gnome.Shell@.service.d/sb4edge-stop-timeout.conf "$B/usr/lib/systemd/user/org.gnome.Shell@.service.d/sb4edge-stop-timeout.conf"
+for u in plymouth-reboot plymouth-poweroff plymouth-halt; do install -Dm644 /work/package/usr/lib/systemd/system/plymouth-reboot.service.d/sb4edge-after-shell.conf "$B/usr/lib/systemd/system/$u.service.d/sb4edge-after-shell.conf"; done
 install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-wifi-country "$B/usr/lib/sb4edge/sb4edge-wifi-country"
 install -Dm644 /work/package/usr/lib/udev/rules.d/80-sb4edge-wifi-country.rules "$B/usr/lib/udev/rules.d/80-sb4edge-wifi-country.rules"
 install -Dm644 /work/package/etc/default/sb4edge-wifi "$B/etc/default/sb4edge-wifi"
 install -Dm644 /work/package/etc/dracut.conf.d/sb4edge-wifi-country.conf "$B/etc/dracut.conf.d/sb4edge-wifi-country.conf"
 install -Dm755 /work/package/usr/lib/systemd/system-sleep/sb4edge-wifi-country "$B/usr/lib/systemd/system-sleep/sb4edge-wifi-country"
-install -Dm644 /work/package/etc/NetworkManager/conf.d/zz-sb4edge-wifi-powersave.conf "$B/etc/NetworkManager/conf.d/zz-sb4edge-wifi-powersave.conf"
-install -Dm644 /work/package/etc/NetworkManager/conf.d/zz-sb4edge-wifi-mac.conf "$B/etc/NetworkManager/conf.d/zz-sb4edge-wifi-mac.conf"
+install -Dm644 /work/package/usr/lib/NetworkManager/conf.d/zz-sb4edge-wifi-powersave.conf "$B/usr/lib/NetworkManager/conf.d/zz-sb4edge-wifi-powersave.conf"
+install -Dm644 /work/package/usr/lib/NetworkManager/conf.d/zz-sb4edge-wifi-mac.conf "$B/usr/lib/NetworkManager/conf.d/zz-sb4edge-wifi-mac.conf"
 install -Dm644 /work/display/sb4edge-edid.bin "$B/usr/lib/firmware/edid/sb4edge-edid.bin"
 install -Dm644 /work/package/etc/dracut.conf.d/sb4edge-edid.conf "$B/etc/dracut.conf.d/sb4edge-edid.conf"
 # Adreno X1-85 microcode in the initramfs: msm probes there, and without it "failed to load gen70500_sqe.fw" was
@@ -231,41 +232,41 @@ install -Dm644 /work/package/etc/udev/rules.d/85-brltty.rules "$B/etc/udev/rules
 # 60/120 Hz AC/battery switcher (display/sb4edge-refresh, kept in the project but not installed).
 # USB-C power roles (omarchy's usbc helper). Verified on the 16" (third boot): both S2MM006 answer at 0x33 on
 # a84000/a9c000 with the documented registers, and the helper re-detects and powers devices.
-install -Dm755 /work/out/sb4edge-usbc "$B/usr/libexec/sb4edge-usbc"
-install -Dm644 /work/package/etc/systemd/system/sb4edge-usbc.service "$B/etc/systemd/system/sb4edge-usbc.service"
+install -Dm755 /work/out/sb4edge-usbc "$B/usr/lib/sb4edge/sb4edge-usbc"
+install -Dm644 /work/package/usr/lib/systemd/system/sb4edge-usbc.service "$B/usr/lib/systemd/system/sb4edge-usbc.service"
 # Enabled (verified on the installed 16", 2026-11-15): without it a charger plugged in after boot is never
 # switched in (the S2MM006 waits for the host, as for EmuEc.sys on Windows), so the battery does not charge after
 # a replug; with it: "charger attached, input switch on", 20 V/3 A contract. It also sets retimer orientation
 # (SuperSpeed). Powered ports are left alone at start, so a USB-C boot stick keeps power.
 # Fan curve (EC fan target through samsung_galaxybook_kbd's hwmon), per performance mode (GNOME Power Mode),
 # with the CPU cap of Quiet. Enabled: without it the fan never runs.
-install -Dm755 /work/package/usr/libexec/sb4edge-fan "$B/usr/libexec/sb4edge-fan"
-install -Dm644 /work/package/etc/systemd/system/sb4edge-fan.service "$B/etc/systemd/system/sb4edge-fan.service"
+install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-fan "$B/usr/lib/sb4edge/sb4edge-fan"
+install -Dm644 /work/package/usr/lib/systemd/system/sb4edge-fan.service "$B/usr/lib/systemd/system/sb4edge-fan.service"
 mkdir -p "$B/etc/systemd/system/multi-user.target.wants"
-ln -sf ../sb4edge-fan.service "$B/etc/systemd/system/multi-user.target.wants/sb4edge-fan.service"
-ln -sf ../sb4edge-usbc.service "$B/etc/systemd/system/multi-user.target.wants/sb4edge-usbc.service"
+ln -sf /usr/lib/systemd/system/sb4edge-fan.service "$B/etc/systemd/system/multi-user.target.wants/sb4edge-fan.service"
+ln -sf /usr/lib/systemd/system/sb4edge-usbc.service "$B/etc/systemd/system/multi-user.target.wants/sb4edge-usbc.service"
 # Windows files (windows/): BitLocker partitions with a clear key (suspended / device encryption not yet bound
 # to an account) are opened at boot so Files lists the drive; others unlock in Files with the recovery key.
 # NTFS mounts use ntfs-3g only: it refuses read-write on a hibernated (Fast Startup) volume, ntfs3 does not.
 # Verified on the 16" (live, 2026-11-15): clear key -> /dev/mapper/bitlk-sda4, ntfs-3g mount of C:.
 install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-windows-unlock "$B/usr/lib/sb4edge/sb4edge-windows-unlock"
-install -Dm644 /work/package/etc/systemd/system/sb4edge-windows-unlock.service "$B/etc/systemd/system/sb4edge-windows-unlock.service"
-ln -sf ../sb4edge-windows-unlock.service "$B/etc/systemd/system/multi-user.target.wants/sb4edge-windows-unlock.service"
+install -Dm644 /work/package/usr/lib/systemd/system/sb4edge-windows-unlock.service "$B/usr/lib/systemd/system/sb4edge-windows-unlock.service"
+ln -sf /usr/lib/systemd/system/sb4edge-windows-unlock.service "$B/etc/systemd/system/multi-user.target.wants/sb4edge-windows-unlock.service"
 install -Dm644 /work/package/etc/udisks2/mount_options.conf "$B/etc/udisks2/mount_options.conf"
 # The Windows system drive (the NTFS volume with Windows/System32, found at boot) is mounted read-only so Linux can't
 # damage Windows by accident; GNOME Files' right-click menu offers "Unlock folder" (writable, after a password
 # prompt, remembered across reboots) and "Lock folder" on unlocked ones. ENABLED=no in
 # /etc/default/sb4edge-windows-mount mounts it the normal way. A BitLocker volume unlocked later in Files is normal.
 install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-windows-mount "$B/usr/lib/sb4edge/sb4edge-windows-mount"
-install -Dm644 /work/package/etc/systemd/system/sb4edge-windows-mount.service "$B/etc/systemd/system/sb4edge-windows-mount.service"
-ln -sf ../sb4edge-windows-mount.service "$B/etc/systemd/system/multi-user.target.wants/sb4edge-windows-mount.service"
+install -Dm644 /work/package/usr/lib/systemd/system/sb4edge-windows-mount.service "$B/usr/lib/systemd/system/sb4edge-windows-mount.service"
+ln -sf /usr/lib/systemd/system/sb4edge-windows-mount.service "$B/etc/systemd/system/multi-user.target.wants/sb4edge-windows-mount.service"
 install -Dm644 /work/package/usr/share/polkit-1/actions/org.sb4edge.windows-write.policy "$B/usr/share/polkit-1/actions/org.sb4edge.windows-write.policy"
 install -Dm644 /work/package/usr/share/nautilus-python/extensions/sb4edge-unlock-folder.py "$B/usr/share/nautilus-python/extensions/sb4edge-unlock-folder.py"
 # HDMI (display/g9): the port's RTD2171 converter only takes HBR2 x4 (17.28 Gbit/s). For the Samsung Odyssey
 # G95NC a hotplug helper loads an EDID with 5120x1440 @ 75 Hz while it is connected (cleared on unplug).
 install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-hdmi-edid "$B/usr/lib/sb4edge/sb4edge-hdmi-edid"
 install -Dm644 /work/package/usr/lib/sb4edge/make-g9-edid.py "$B/usr/lib/sb4edge/make-g9-edid.py"
-install -Dm644 /work/package/etc/udev/rules.d/66-sb4edge-hdmi-edid.rules "$B/etc/udev/rules.d/66-sb4edge-hdmi-edid.rules"
+install -Dm644 /work/package/usr/lib/udev/rules.d/66-sb4edge-hdmi-edid.rules "$B/usr/lib/udev/rules.d/66-sb4edge-hdmi-edid.rules"
 # External monitor brightness (DDC/CI, verified on the Odyssey G95NC over HDMI, 2026-11-15): ddcutil (network packages
 # above), uaccess on msm's DP AUX I2C buses only (ddcutil's own rule matches PCI display adapters), and the GNOME
 # extension "Brightness control using ddcutil" (daitj/gnome-display-brightness-ddcutil, GPL-3.0, v59 from
@@ -331,10 +332,10 @@ chroot "$B" glib-compile-schemas /usr/share/glib-2.0/schemas
 # Panel and keyboard backlight kept across boots: at shutdown the login screen resets the brightness to the
 # value it cached at boot before systemd-backlight saves it, so every boot started at that value. A service records
 # the brightness while an unlocked user session is active; a systemd-backlight@ drop-in writes it back after the save.
-install -Dm755 /work/package/usr/libexec/sb4edge-backlight "$B/usr/libexec/sb4edge-backlight"
-install -Dm644 /work/package/etc/systemd/system/sb4edge-backlight.service "$B/etc/systemd/system/sb4edge-backlight.service"
+install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-backlight "$B/usr/lib/sb4edge/sb4edge-backlight"
+install -Dm644 /work/package/usr/lib/systemd/system/sb4edge-backlight.service "$B/usr/lib/systemd/system/sb4edge-backlight.service"
 install -Dm644 /work/package/usr/lib/systemd/system/systemd-backlight@.service.d/50-sb4edge-backlight.conf "$B/usr/lib/systemd/system/systemd-backlight@.service.d/50-sb4edge-backlight.conf"
-ln -sf ../sb4edge-backlight.service "$B/etc/systemd/system/multi-user.target.wants/sb4edge-backlight.service"
+ln -sf /usr/lib/systemd/system/sb4edge-backlight.service "$B/etc/systemd/system/multi-user.target.wants/sb4edge-backlight.service"
 # The real cause (verified 2026-11-15): the login screen dims the panel when idle (idle-brightness 30% = 628/2047)
 # and a session started from it keeps that level. GDM compiles /usr/share/gdm/dconf at every start.
 install -Dm644 /work/package/usr/share/gdm/dconf/95-sb4edge-greeter "$B/usr/share/gdm/dconf/95-sb4edge-greeter"
@@ -384,17 +385,17 @@ QS=/usr/share/qcom/x1e80100/Samsung/galaxy-book4-edge-16
 mkdir -p "$B$QS"; cp -a /work/sensors/qcom-root/sensors /work/sensors/qcom-root/socinfo "$B$QS/"
 chown -R 0:0 "$B$QS"; chmod -R u=rwX,go=rX "$B$QS"
 install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-sensors-setup "$B/usr/lib/sb4edge/sb4edge-sensors-setup"
-install -Dm644 /work/package/etc/systemd/system/sb4edge-sensors.service "$B/etc/systemd/system/sb4edge-sensors.service"
-ln -sf ../sb4edge-sensors.service "$B/etc/systemd/system/multi-user.target.wants/sb4edge-sensors.service"
+install -Dm644 /work/package/usr/lib/systemd/system/sb4edge-sensors.service "$B/usr/lib/systemd/system/sb4edge-sensors.service"
+ln -sf /usr/lib/systemd/system/sb4edge-sensors.service "$B/etc/systemd/system/multi-user.target.wants/sb4edge-sensors.service"
 install -Dm644 /work/package/usr/lib/tmpfiles.d/sb4edge-sensors.conf "$B/usr/lib/tmpfiles.d/sb4edge-sensors.conf"
 ln -sf /dev/null "$B/etc/systemd/system/hexagonrpcd.service"   # read-only file service: crashes the sensors domain
 SS=/work/out/ssc/root
 [ -x "$SS/usr/libexec/iio-sensor-proxy" ] || { echo "out/ssc missing (run build-ssc.sh)"; exit 1; }
 install -Dm644 "$SS/usr/lib/aarch64-linux-gnu/libssc.so.2" "$B/usr/lib/sb4edge/ssc/libssc.so.2"
 install -m755 "$SS/usr/libexec/iio-sensor-proxy" "$SS/usr/bin/ssccli" "$B/usr/lib/sb4edge/ssc/"
-install -Dm644 /work/package/etc/systemd/system/iio-sensor-proxy.service.d/sb4edge.conf "$B/etc/systemd/system/iio-sensor-proxy.service.d/sb4edge.conf"
+install -Dm644 /work/package/usr/lib/systemd/system/iio-sensor-proxy.service.d/sb4edge.conf "$B/usr/lib/systemd/system/iio-sensor-proxy.service.d/sb4edge.conf"
 install -Dm644 /work/package/usr/lib/udev/rules.d/81-sb4edge-ssc-light.rules "$B/usr/lib/udev/rules.d/81-sb4edge-ssc-light.rules"
-install -Dm755 /work/package/usr/libexec/sb4edge-kbd-ambient "$B/usr/libexec/sb4edge-kbd-ambient"
+install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-kbd-ambient "$B/usr/lib/sb4edge/sb4edge-kbd-ambient"
 install -Dm644 /work/package/usr/lib/systemd/user/sb4edge-kbd-ambient.service "$B/usr/lib/systemd/user/sb4edge-kbd-ambient.service"
 mkdir -p "$B/etc/systemd/user/graphical-session.target.wants"
 ln -sf /usr/lib/systemd/user/sb4edge-kbd-ambient.service "$B/etc/systemd/user/graphical-session.target.wants/sb4edge-kbd-ambient.service"

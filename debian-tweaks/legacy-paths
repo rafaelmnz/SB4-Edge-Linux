@@ -1,0 +1,29 @@
+# Files that SB4-Edge-Linux installed by hand at an older location, before the sb4edge-tweaks package.
+# <old path> <TAB> <path in the package>. postinst removes the old copy when it matches the packaged one (after the
+# path changes), or moves it to /var/lib/sb4edge/legacy/<date>/ and says so.
+# Not listed on purpose: /etc/NetworkManager/conf.d/zz-sb4edge-wifi-mac.conf (a local MAC pin overrides the
+# packaged default) and /etc/plymouth/plymouthd.conf (plymouth's own file).
+/etc/NetworkManager/conf.d/zz-sb4edge-wifi-powersave.conf	/usr/lib/NetworkManager/conf.d/zz-sb4edge-wifi-powersave.conf
+/etc/modprobe.d/sb4edge-battery.conf	/usr/lib/modprobe.d/sb4edge-battery.conf
+/etc/modules-load.d/sb4edge.conf	/usr/lib/modules-load.d/sb4edge.conf
+/etc/systemd/sleep.conf.d/sb4edge-s2idle.conf	/usr/lib/systemd/sleep.conf.d/sb4edge-s2idle.conf
+/etc/systemd/system/iio-sensor-proxy.service.d/sb4edge.conf	/usr/lib/systemd/system/iio-sensor-proxy.service.d/sb4edge.conf
+/etc/systemd/system/plymouth-halt.service.d/sb4edge-after-shell.conf	/usr/lib/systemd/system/plymouth-halt.service.d/sb4edge-after-shell.conf
+/etc/systemd/system/plymouth-poweroff.service.d/sb4edge-after-shell.conf	/usr/lib/systemd/system/plymouth-poweroff.service.d/sb4edge-after-shell.conf
+/etc/systemd/system/plymouth-reboot.service.d/sb4edge-after-shell.conf	/usr/lib/systemd/system/plymouth-reboot.service.d/sb4edge-after-shell.conf
+/etc/systemd/system/sb4edge-backlight.service	/usr/lib/systemd/system/sb4edge-backlight.service
+/etc/systemd/system/sb4edge-bt-addr.service	/usr/lib/systemd/system/sb4edge-bt-addr.service
+/etc/systemd/system/sb4edge-fan.service	/usr/lib/systemd/system/sb4edge-fan.service
+/etc/systemd/system/sb4edge-hdmi-sleep-guard.service	/usr/lib/systemd/system/sb4edge-hdmi-sleep-guard.service
+/etc/systemd/system/sb4edge-sensors.service	/usr/lib/systemd/system/sb4edge-sensors.service
+/etc/systemd/system/sb4edge-usbc.service	/usr/lib/systemd/system/sb4edge-usbc.service
+/etc/systemd/system/sb4edge-windows-mount.service	/usr/lib/systemd/system/sb4edge-windows-mount.service
+/etc/systemd/system/sb4edge-windows-unlock.service	/usr/lib/systemd/system/sb4edge-windows-unlock.service
+/etc/systemd/system/ssh.service.d/sb4edge-hostkeys.conf	/usr/lib/systemd/system/ssh.service.d/sb4edge-hostkeys.conf
+/etc/systemd/user/org.gnome.Shell@.service.d/sb4edge-stop-timeout.conf	/usr/lib/systemd/user/org.gnome.Shell@.service.d/sb4edge-stop-timeout.conf
+/etc/udev/rules.d/66-sb4edge-hdmi-edid.rules	/usr/lib/udev/rules.d/66-sb4edge-hdmi-edid.rules
+/usr/libexec/sb4edge-backlight	/usr/lib/sb4edge/sb4edge-backlight
+/usr/libexec/sb4edge-bt-addr	/usr/lib/sb4edge/sb4edge-bt-addr
+/usr/libexec/sb4edge-fan	/usr/lib/sb4edge/sb4edge-fan
+/usr/libexec/sb4edge-kbd-ambient	/usr/lib/sb4edge/sb4edge-kbd-ambient
+/usr/libexec/sb4edge-usbc	/usr/lib/sb4edge/sb4edge-usbc

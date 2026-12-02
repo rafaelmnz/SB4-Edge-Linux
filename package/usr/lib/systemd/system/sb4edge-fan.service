@@ -4,7 +4,7 @@ Description=Fan curve for the Samsung Galaxy Book4 Edge
 ConditionFirmware=device-tree-compatible(samsung,galaxy-book4-edge)
 
 [Service]
-ExecStart=/usr/libexec/sb4edge-fan
+ExecStart=/usr/lib/sb4edge/sb4edge-fan
 Restart=on-failure
 RestartSec=5
 
