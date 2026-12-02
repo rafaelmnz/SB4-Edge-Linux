@@ -32,13 +32,14 @@ ones stay there. Nothing installed on the laptop changed: `package/` is not inst
 | `/usr/local/libexec/sb4edge-geoclue-diag` | delete (temporary diagnostic) |
 | GNOME extension changes in `~/.local/share/gnome-shell/extensions/sb4edge-tweaks-xr@sb4edge` (screenshot editor) | here (done: `.zip` rebuilt from it); remove the user copy at switch-over |
 
-### Installed from heredocs in `remaster.sh` / `tools/make-update-script.sh`
+### Installed from `overlay/`, `windows/`, `display/g9/`, `refind/` and heredocs
 
-These exist in the repo only as text inside a script. Each becomes a real file under `package/`:
-`60-sb4edge.cfg` (GRUB), dracut `sb4edge-{edid,gpu,qrtr,slim}.conf`, plymouth `sb4edge-after-shell.conf` (x3),
-`org.gnome.Shell@.service.d/sb4edge-stop-timeout.conf`, `org.gnome.Shell@gdm.service.d/sb4edge-fp.conf`,
-`ssh.service.d/sb4edge-hostkeys.conf`, `tmpfiles.d/sb4edge-sensors.conf`,
-`org.sb4edge.FingerprintIdentify.service`, the extension gschema, `sb4edge-windows-mount`/`-unlock`.
+Done in step 2 (2026-12-01): 104 files moved with `git mv` to `package/<install path>` (identical content), the
+ssh host-key drop-in written by a `printf` in `remaster.sh` became a real file, and files installed at several
+places are one file plus symlinks. `remaster.sh` (95 install lines) and the updater (42 embedded files) read from
+`package/` and install to exactly the same places as before. Not moved on purpose: firmware and Windows-derived
+files (`fw/`, `sensors/qcom-root`, `windows-files/`, `display/sb4edge-edid.bin`), build outputs (`out/`), the
+rEFInd theme and EFI binaries (`refind/`), and the GNOME extension zips (unpacked at install).
 
 ### Installed copy differs from the repo
 
@@ -59,13 +60,17 @@ These exist in the repo only as text inside a script. Each becomes a real file u
 
 ## Steps
 
-1. **Capture** (done 2026-12-01, except the generic files system-tweaks still keeps as snapshots of what this repo
-   only has as heredocs or under `overlay/`: dracut, GRUB, plymouth/ssh/iio-sensor-proxy/GNOME Shell drop-ins, udev
-   rules, `sb4edge-*` units. Those move in step 2, when each becomes a real file under `package/`).
-2. **Restructure**: move `overlay/` files and the heredoc files into `package/` mirroring install paths; move scripts
-   to `/usr/lib/sb4edge/` and units to `/usr/lib/systemd/`; split defaults from local values.
-3. **Package**: `debian/` for `sb4edge-tweaks` (conffiles for `/etc`, `postinst` enabling units, `postrm` cleaning
-   up); `remaster.sh` installs the `.deb` instead of copying files.
+1. **Capture** (done 2026-12-01): generic files from system-tweaks moved into `package/`.
+2. **Restructure** (done 2026-12-01): every installed file is a real file under `package/` at its current install
+   path; the duplicate snapshots in system-tweaks were deleted (they matched, or differed only in comments, with
+   this repo newer). Location changes were left for step 3 on purpose: they change what is installed, and only
+   dpkg can remove the old copies cleanly on machines already installed.
+3. **Package**: `debian/` for `sb4edge-tweaks` built from `package/` (conffiles for `/etc`, `postinst` enabling units,
+   `postrm` cleaning up). In the same change: scripts from `/usr/libexec` and `/usr/sbin` to `/usr/lib/sb4edge/`
+   (keep `/usr/sbin/sb4edge-fingerprint-import` as a symlink, people type it), shipped units from
+   `/etc/systemd/system` to `/usr/lib/systemd/system`, drop-ins, udev, modules-load and modprobe files to `/usr/lib`,
+   unit `ExecStart` paths updated; split `/etc/default` defaults (package) from local values (system-tweaks).
+   `remaster.sh` installs the `.deb` instead of copying files; the updater installs it too.
 4. **Switch over**: on this machine, remove the hand-installed files, install the package, check every unit and hook
    runs, compare `dpkg -L` with the old file list.
 5. **Guard**: `tools/drift-check.sh` compares installed files with the package and lists strays (`sb4edge-*` files

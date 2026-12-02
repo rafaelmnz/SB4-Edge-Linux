@@ -61,7 +61,7 @@ Known issues: switching a USB-C port from DisplayPort back to USB 3 can fail unt
 - **Firmware** from the Windows drivers (`fw/`, `windows-files/`): ADSP/CDSP, GPU, video codec, audio modules, and the Wi-Fi board data (only
   while Ubuntu's own `linux-firmware` lacks this board's entry; recent versions have it).
 - **Audio** (`overlay/audio`): topology, UCM for the four speakers, microphone setup, Fluence.
-- **Ambient light sensor** (`overlay/sensors`): the VEML3328 sits behind the ADSP (Qualcomm Sensor Core); Qualcomm's
+- **Ambient light sensor** (`package/`: `sb4edge-sensors*`, `81-sb4edge-ssc-light.rules`): the VEML3328 sits behind the ADSP (Qualcomm Sensor Core); Qualcomm's
   `adsprpcd` serves the sensor registry, `libssc` + iio-sensor-proxy 3.9 read it, GNOME adjusts the screen,
   `sb4edge-kbd-ambient` keeps the keyboard backlight at your level in normal light, one step dimmer below 10 lux, off above 40 lux and while the display is off (`/etc/default/sb4edge-kbd-ambient`).
 - **Boot**: rEFInd on the installed system (Linux and Windows), GRUB on the USB stick.

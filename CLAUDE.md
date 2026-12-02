@@ -46,9 +46,12 @@ Everything is named `sb4edge-*` (or `NN-sb4edge-*` where the order matters). Use
 | GNOME extension | `/usr/share/gnome-shell/extensions/` | No per-user copy in `~/.local/share`: it silently overrides the system one. |
 | Boot (GRUB, dracut, kernel hooks) | `/etc/default/grub.d/`, `/etc/dracut.conf.d/`, `/etc/kernel/postinst.d/` | These tools only read `/etc`; ship them as dpkg conffiles. |
 
-In the repo, new files go under `package/` in a tree that mirrors the install path
-(`package/usr/lib/sb4edge/sb4edge-fan`, `package/usr/lib/systemd/system/sb4edge-fan.service`). Existing files under
-`overlay/` move there as part of the packaging work.
+In the repo, every installed file lives under `package/` at its install path (`package/etc/default/grub.d/...` is
+installed as `/etc/default/grub.d/...`). Add new files at the locations in the table above. Some existing files
+still sit at older locations (`package/usr/libexec/`, `package/usr/sbin/`, `package/etc/systemd/system/`); they move
+to the table's locations together with the `.deb` (`docs/TIDY-PLAN.md`, step 3). `overlay/` keeps only inputs that
+are not installed as-is (GNOME extension zips, the live ISO's `grub.cfg`). `remaster.sh` and
+`tools/make-update-script.sh` install from `package/`: when you move or rename a file there, update both.
 
 ## 4. No leftovers
 
