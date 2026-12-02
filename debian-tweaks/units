@@ -1,0 +1,20 @@
+# Units enabled when the package is first installed (deb-systemd-helper: a unit you disable stays disabled).
+# <system|user> <unit>
+system sb4edge-backlight.service
+system sb4edge-bt-addr.service
+system sb4edge-fan.service
+system sb4edge-fingerprint-import.service
+system sb4edge-fluence.service
+system sb4edge-fnkeys.service
+system sb4edge-gnome-persist.service
+system sb4edge-hdmi-sleep-guard.service
+system sb4edge-refind.service
+system sb4edge-sensors.service
+system sb4edge-usbc.service
+system sb4edge-wifi-band.service
+system sb4edge-windows-mount.service
+system sb4edge-windows-unlock.service
+user sb4edge-camera-wireplumber.service
+user sb4edge-fluence-source.service
+user sb4edge-kbd-ambient.service
+user sb4edge-xwayland-scale.service

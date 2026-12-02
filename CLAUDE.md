@@ -21,10 +21,13 @@ changes or removes a tweak. If a rule gets in the way, stop and ask; do not work
 
 ## 2. How things get installed
 
-- Target: one Debian package, `sb4edge-tweaks`, built from this repo. `dpkg -L sb4edge-tweaks` lists every installed
+- One Debian package, `sb4edge-tweaks`, built from `package/` by `./build-tweaks.sh` (maintainer scripts, unit list
+  and the list of old hand-installed paths are in `debian-tweaks/`). `dpkg -L sb4edge-tweaks` lists every installed
   file, upgrades replace files, removal leaves nothing behind, and rollback means reinstalling the previous version.
-- Until that package exists: install with the existing tools, and add every file you put on the system by hand to the
-  repo in the same session, in the layout below.
+- Install or upgrade: `sudo apt install ./out/sb4edge-tweaks_<version>_arm64.deb` (apt keeps your edits to `/etc`
+  files). Never copy single files from `package/` onto the system.
+- A new unit to enable goes in `debian-tweaks/units`. A file that moves or is renamed: add its old path to
+  `debian-tweaks/legacy-paths`, so installed machines lose the old copy.
 - Patched Ubuntu packages keep their `+sb4edge<N>` version suffix and are pinned in
   `/etc/apt/preferences.d/sb4edge-*`. The pins come from the repo too.
 
@@ -34,24 +37,24 @@ Everything is named `sb4edge-*` (or `NN-sb4edge-*` where the order matters). Use
 
 | What | Installed to | Notes |
 |---|---|---|
-| Scripts and helper binaries | `/usr/lib/sb4edge/` | The only folder for executables. Not `/usr/libexec`, `/usr/sbin`, `/usr/local`. A command people type gets a symlink in `/usr/bin`. |
+| Scripts and helper binaries | `/usr/lib/sb4edge/` | The only folder for executables. Not `/usr/libexec` or `/usr/local`. A command people type gets a symlink in `/usr/bin`. One exception: `/usr/sbin/sb4edge-fingerprint-import`, called by that path from the patched GNOME Settings, polkit and PAM. |
 | System services, timers, paths | `/usr/lib/systemd/system/` | `/etc/systemd/system/` is for local overrides only, never shipped files. |
 | User services | `/usr/lib/systemd/user/` | Not `~/.config/systemd/user/`, except purely personal units. |
 | Drop-ins for other packages' units | `/usr/lib/systemd/{system,user}/<unit>.d/sb4edge-*.conf` | |
 | Sleep hooks | `/usr/lib/systemd/system-sleep/` | |
 | udev rules | `/usr/lib/udev/rules.d/` | |
 | tmpfiles, modules-load, modprobe | `/usr/lib/tmpfiles.d/`, `/usr/lib/modules-load.d/`, `/usr/lib/modprobe.d/` | |
-| Config defaults read by our scripts | `/usr/share/sb4edge/defaults/<name>` | The script reads the default, then `/etc/default/sb4edge-<name>` if it exists (local override). |
+| Settings read by our scripts | `/etc/default/sb4edge-<name>` | Shipped as a dpkg conffile with the defaults; your values stay across upgrades. Values for this machine are kept in system-tweaks. |
 | Data, patches, firmware helpers | `/usr/share/sb4edge/` | |
 | GNOME extension | `/usr/share/gnome-shell/extensions/` | No per-user copy in `~/.local/share`: it silently overrides the system one. |
-| Boot (GRUB, dracut, kernel hooks) | `/etc/default/grub.d/`, `/etc/dracut.conf.d/`, `/etc/kernel/postinst.d/` | These tools only read `/etc`; ship them as dpkg conffiles. |
+| Boot (GRUB, dracut, kernel hooks) | `/etc/default/grub.d/`, `/etc/dracut.conf.d/`, `/etc/kernel/postinst.d/`, `/etc/grub.d/` | These tools only read `/etc`; conffiles. |
+| Files of other packages (e.g. `/etc/plymouth/plymouthd.conf`) | never shipped | Ship our version under `/usr/share/sb4edge/` and let `postinst` copy it in when needed. |
 
 In the repo, every installed file lives under `package/` at its install path (`package/etc/default/grub.d/...` is
-installed as `/etc/default/grub.d/...`). Add new files at the locations in the table above. Some existing files
-still sit at older locations (`package/usr/libexec/`, `package/usr/sbin/`, `package/etc/systemd/system/`); they move
-to the table's locations together with the `.deb` (`docs/TIDY-PLAN.md`, step 3). `overlay/` keeps only inputs that
-are not installed as-is (GNOME extension zips, the live ISO's `grub.cfg`). `remaster.sh` and
-`tools/make-update-script.sh` install from `package/`: when you move or rename a file there, update both.
+installed as `/etc/default/grub.d/...`), at the locations in the table above. Everything under `package/etc/` is a
+conffile. `overlay/` keeps only inputs that are not installed as-is (GNOME extension zips, the live ISO's
+`grub.cfg`). `tools/make-update-script.sh` embeds the built package; `remaster.sh` still copies `package/` files one
+by one: when you move or rename a file, update its line there too (and `debian-tweaks/legacy-paths`).
 
 ## 4. No leftovers
 
