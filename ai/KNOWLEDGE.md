@@ -389,6 +389,12 @@ implemented but not tested on hardware; **[open]** not solved.
   Also: at 166 % the pointer at the bottom sits in the last physical pixel row, outside the dock's whole-pixel area
   (edge watch), and a resting touchpad finger jumps the pointer 15-50 px when it lifts (tolerance zone above the
   dock). All in `package/usr/lib/sb4edge/sb4edge-dock-fix`, re-applied by an apt hook.
+- **Xwayland scale must not change while Citrix is open** [verified 2026-12-01]: Xwayland has one scale for all
+  monitors, so with the 166 % panel and a 100 % external monitor one of them shows X11 apps soft. Following the
+  Citrix window (switching the scale by the monitor it is on) was tried and dropped: Citrix Workspace 26.08 resizes
+  the session on each change, re-places seamless windows from the server side (a window dropped on the external
+  monitor came back on the panel), re-creates them, and wfica crashed once. `sb4edge-xwayland-scale` keeps the fixed
+  rule: 100 % with an external 100 % monitor (sharp there), automatic otherwise.
 - **Fullscreen windows on the fractionally scaled panel jump when the top bar appears** [verified 2026-11-21]: direct
   scanout lets the display hardware do the 1.667x scaling, a few pixels off GNOME's own; the picture shifts when GNOME
   composites again (top bar/dock shown). Fix: no unredirection for fullscreen windows on fractionally scaled monitors
