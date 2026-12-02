@@ -20,8 +20,10 @@ shasum -a 256 -c SHA256SUMS      # Linux: sha256sum -c SHA256SUMS
 Or build it yourself with `build.sh` (below).
 
 **Already installed?** Fixes made after a release come as `sb4edge-update.sh` on the same release page: run
-`sudo sh sb4edge-update.sh` once (no reinstall; originals are kept in `/var/lib/sb4edge/update-backup/`). For a kernel
-update, download the matching image and headers packages from the same release and put them next to the script.
+`sudo sh sb4edge-update.sh` once (no reinstall). It installs the system tweaks as two packages, `sb4edge-tweaks` and
+`sb4edge-tweaks-standard` (see below), keeps your settings in `/etc`, and removes the files earlier versions placed by
+hand (changed ones are moved to `/var/lib/sb4edge/legacy/`). For a kernel update, download the matching image and
+headers packages from the same release and put them next to the script.
 
 **Installing next to Windows** (shrink C: in Windows first, BitLocker recovery key, Secure Boot off): see
 [INSTALL.md](INSTALL.md).
@@ -60,7 +62,13 @@ Known issues: switching a USB-C port from DisplayPort back to USB 3 can fail unt
 - **Out-of-tree drivers** (`extra/`): EC battery and keyboard, USB-C (retimers and PD controller helper).
 - **Firmware** from the Windows drivers (`fw/`, `windows-files/`): ADSP/CDSP, GPU, video codec, audio modules, and the Wi-Fi board data (only
   while Ubuntu's own `linux-firmware` lacks this board's entry; recent versions have it).
-- **Audio** (`overlay/audio`): topology, UCM for the four speakers, microphone setup, Fluence.
+- **System tweaks as Debian packages** (`package/`, `package-standard/`, built by `build-tweaks.sh`): every script,
+  service, udev rule, sleep hook, boot (GRUB, dracut, stubble) and sound/sensor setting the project installs comes as
+  `sb4edge-tweaks`, plus `sb4edge-tweaks-standard` for the fingerprint and camera files of Ubuntu's extended install.
+  `dpkg -L sb4edge-tweaks` lists every file; apt updates and removes them cleanly. `tools/drift-check.sh` (read-only,
+  no root) checks an installed system against the packages and the repo.
+- **Audio** (`package/usr/share/alsa`, `package/usr/share/pipewire`, `package/usr/share/wireplumber`): topology, UCM
+  for the four speakers, microphone setup, Fluence.
 - **Ambient light sensor** (`package/`: `sb4edge-sensors*`, `81-sb4edge-ssc-light.rules`): the VEML3328 sits behind the ADSP (Qualcomm Sensor Core); Qualcomm's
   `adsprpcd` serves the sensor registry, `libssc` + iio-sensor-proxy 3.9 read it, GNOME adjusts the screen,
   `sb4edge-kbd-ambient` keeps the keyboard backlight at your level in normal light, one step dimmer below 10 lux, off above 40 lux and while the display is off (`/etc/default/sb4edge-kbd-ambient`).
@@ -150,11 +158,16 @@ Needs an arm64 host with Docker (an Apple Silicon Mac works) and about 60 GB of 
 ./build.sh iso        # only the ISO step (after the others have run once)
 ```
 
-Steps: `image kernel modules usbc ssc fastrpc cryptsetup resources libcamera libfprint gnome iso`. Ubuntu has no
+Steps: `image kernel modules usbc tweaks ssc fastrpc cryptsetup resources libcamera libfprint gnome iso`
+(`tweaks` builds the two system-tweak packages; `./build-tweaks.sh` does the same without Docker). Ubuntu has no
 27.04 arm64 desktop ISO, so the Ubuntu 26.10 desktop arm64 ISO is upgraded to 27.04 while remastering. It is downloaded to `iso/` on the first ISO build. The result is `out/ubuntu-27.04-sb4edge-desktop-arm64.iso`.
 
-Write it to a USB drive (e.g. `dd if=out/ubuntu-27.04-sb4edge-desktop-arm64.iso of=/dev/rdiskN bs=4m` on macOS),
-turn Secure Boot off in the BIOS and boot from it.
+Write it to a USB drive (e.g. `dd if=out/ubuntu-27.04-sb4edge-desktop-arm64.iso of=/dev/rdiskN bs=4m` on macOS, or
+copy it onto a Ventoy stick), turn Secure Boot off in the BIOS and boot from it.
+
+To see exactly what a change did to the image, list the files of two builds and compare them:
+`tools/image-files.sh out/a.iso > a.txt; tools/image-files.sh out/b.iso > b.txt; diff a.txt b.txt` (every file in the
+three squashfs layers, without timestamps).
 
 ## Third-party files
 
@@ -169,7 +182,7 @@ This project builds on other people's work on this laptop and on the Snapdragon 
 - **Maxim Storetvedt** – Galaxy Book4 Edge devicetree series (v8, patchwork series 1177250), with Kirill A. Korinsky
   and Marcus Glocker: the base of `patches/kernel` (0001–0003).
 - **hegjon – [omarchy-galaxy-book4-edge](https://github.com/hegjon/omarchy-galaxy-book4-edge)** (14"): ADSP audio
-  topology, four-speaker UCM, WSA883x and PipeWire upmix rules (`overlay/audio`), the USB-C PD helper
+  topology, four-speaker UCM, WSA883x and PipeWire upmix rules (now in `package/`), the USB-C PD helper
   (`extra/usbc`), the Type-C retimer driver (`extra/gb4e-typec`), USB-C devicetree graph and fan curve.
 - **Saddytech – [Galaxy-Book4-Edge-linux](https://github.com/Saddytech/Galaxy-Book4-Edge-linux)**: the EC battery
   driver (`extra/samsung-galaxybook-battery`), modified here.
