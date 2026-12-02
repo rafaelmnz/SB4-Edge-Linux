@@ -3,7 +3,6 @@
 system sb4edge-backlight.service
 system sb4edge-bt-addr.service
 system sb4edge-fan.service
-system sb4edge-fingerprint-import.service
 system sb4edge-fluence.service
 system sb4edge-fnkeys.service
 system sb4edge-gnome-persist.service

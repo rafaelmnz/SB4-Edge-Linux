@@ -75,10 +75,10 @@ rEFInd theme and EFI binaries (`refind/`), and the GNOME extension zips (unpacke
    `/var/lib/sb4edge/legacy/`), enables the units in `debian-tweaks/units` on first install (a unit that was off
    stays off), reloads systemd/udev/D-Bus, and on upgrades rebuilds GRUB and the initramfs when their inputs
    changed. The updater installs the package instead of single files.
-   Still to do: `remaster.sh` copies `package/` files one by one (new locations); switching it to install the
-   `.deb` needs a full ISO build to test (the fingerprint files go into a different image layer, and several steps
-   run right after a file is installed). The GNOME extensions are not in the package yet (unpacked by `remaster.sh`
-   and the updater).
+   Follow-up (2026-12-01): the fingerprint and camera files moved to a second package, `sb4edge-tweaks-standard`
+   (`package-standard/`), installed in the image's standard layer next to the rebuilt libfprint/libcamera; the
+   GNOME extensions are now in `sb4edge-tweaks`; `remaster.sh` installs both packages (`./build.sh tweaks` builds
+   them in the container) instead of copying files.
 4. **Switch over** (done 2026-12-01 on the reference laptop): installed `sb4edge-tweaks` 0.20261201.1948. All 24
    old hand-installed copies are gone (23 removed, the old USB-C build moved aside, then deleted); unit states are as
    before (Windows mount/unlock stayed off); no failed units; 117 of 122 files identical to `package/`. The other

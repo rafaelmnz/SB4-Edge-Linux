@@ -1,0 +1,23 @@
+#!/bin/sh
+# sb4edge-tweaks-standard postinst
+set -e
+case "$1" in configure|abort-upgrade|abort-deconfigure|abort-remove) ;; *) exit 0 ;; esac
+grep -v '^#' /usr/share/sb4edge/tweaks/units-standard | while read -r kind u; do
+	[ -n "$u" ] || continue
+	deb-systemd-helper unmask "$u" >/dev/null || true
+	if deb-systemd-helper --quiet was-enabled "$u"; then
+		deb-systemd-helper enable "$u" >/dev/null || true
+	else
+		deb-systemd-helper update-state "$u" >/dev/null || true
+	fi
+done
+if [ -d /run/systemd/system ]; then
+	systemctl daemon-reload || true
+	dbus-send --system --type=method_call --dest=org.freedesktop.DBus / org.freedesktop.DBus.ReloadConfig >/dev/null 2>&1 || true
+	deb-systemd-invoke try-restart sb4edge-fp-identify.service >/dev/null 2>&1 || true
+fi
+# PAM: the import's session line (pam-configs/sb4edge-fingerprint).
+command -v pam-auth-update >/dev/null && pam-auth-update --package || true
+# Login-screen overlay and the gdm-password token lines (sb4edge-gnome-persist, from sb4edge-tweaks).
+[ ! -x /usr/lib/sb4edge/sb4edge-gnome-persist ] || /usr/lib/sb4edge/sb4edge-gnome-persist || true
+exit 0
