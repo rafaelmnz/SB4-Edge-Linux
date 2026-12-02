@@ -30,6 +30,11 @@
 #    display hardware doing the scaling, which lands a few pixels off GNOME's own scaling: fullscreen Citrix/RustDesk
 #    jumped up and left whenever the top bar or the dock appeared (GNOME composites again). Unredirection is now
 #    blocked for fullscreen windows on fractionally scaled monitors (integer-scaled monitors keep direct scanout).
+# 7. Ubuntu Dock docking.js: Citrix's "fullscreen" seamless window is not a fullscreen window to GNOME but a normal
+#    one exactly the size of the monitor; mutter still scans it out directly, so patch 5 missed it and Epic on the
+#    166 % panel jumped up and left again whenever the top bar appeared. Unredirection is now also blocked while any
+#    window covers a whole fractionally scaled monitor, re-checked when windows restack, resize, map or (un)minimize
+#    and on workspace switches.
 # 6. Desktop Icons (DING) fileItemMenu.js: an icon's right-click menu was attached to the desktop window and pointed
 #    at the icon's allocation; it came out too short (cut off after a few items) and, at the right edge, did not fit.
 #    It is now attached to the icon itself, like DING's rename popup, opens below it (flipped up near the bottom) so it
@@ -45,6 +50,7 @@ EDGE_MARK = "sb4edge-dock-edge-hover"
 EDGE_EVENT_MARK = "sb4edge-dock-edge-event"
 UNREDIR_MARK = "sb4edge-dock-unredirect"
 FRAC_MARK = "sb4edge-dock-unredirect-fractional"
+COVER_MARK = "sb4edge-dock-unredirect-covering"
 DING_MARK = "sb4edge-ding-menu-side"
 
 # Patch 3b: texts as patch 3 leaves them (old) and their event-driven replacements (new).
@@ -426,6 +432,39 @@ PATCHES = [
          "        if (this._monitor?.inFullscreen && this._monitor.geometry_scale % 1 !== 0)\n"
          "            return true;\n"
          "        if (!this.visible)\n            return false;\n\n        switch (this.dockState) {\n"),
+    ]),
+    (f"{EXT}/ubuntu-dock@ubuntu.com/docking.js", COVER_MARK, [
+        ("        if (this._monitor?.inFullscreen && this._monitor.geometry_scale % 1 !== 0)\n            return true;\n",
+         "        // " + COVER_MARK + ": also a window that just covers the whole monitor (Citrix's seamless\n"
+         "        // \"fullscreen\"): mutter scans those out directly too (see sb4edge-dock-fix)\n"
+         "        if (this._monitor && this._monitor.geometry_scale % 1 !== 0 &&\n"
+         "            (this._monitor.inFullscreen || this._sb4edgeMonitorCovered()))\n"
+         "            return true;\n"),
+        ("    get inhibitsUnredirection() {\n",
+         "    // " + COVER_MARK + ": a shown window on the active workspace covers this dock's whole monitor\n"
+         "    _sb4edgeMonitorCovered() {\n"
+         "        const m = this._monitor;\n"
+         "        const ws = global.workspace_manager.get_active_workspace();\n"
+         "        return global.display.list_all_windows().some(w => {\n"
+         "            if (w.minimized || w.get_monitor() !== this.monitorIndex || !w.located_on_workspace(ws) ||\n"
+         "                !w.showing_on_its_workspace())\n"
+         "                return false;\n"
+         "            const r = w.get_frame_rect();\n"
+         "            return r.x <= m.x && r.y <= m.y && r.x + r.width >= m.x + m.width &&\n"
+         "                r.y + r.height >= m.y + m.height;\n"
+         "        });\n"
+         "    }\n\n"
+         "    get inhibitsUnredirection() {\n"),
+        ("        this._signalsHandler.add(global.display, 'in-fullscreen-changed',\n            () => this._updateUnredirect());\n",
+         "        this._signalsHandler.add(global.display, 'in-fullscreen-changed',\n            () => this._updateUnredirect());\n"
+         "        // " + COVER_MARK + ": windows covering a fractionally scaled monitor block unredirection too\n"
+         "        this._signalsHandler.add(\n"
+         "            [global.display, 'restacked', () => this._updateUnredirect()],\n"
+         "            [global.window_manager, 'size-changed', () => this._updateUnredirect()],\n"
+         "            [global.window_manager, 'map', () => this._updateUnredirect()],\n"
+         "            [global.window_manager, 'minimize', () => this._updateUnredirect()],\n"
+         "            [global.window_manager, 'unminimize', () => this._updateUnredirect()],\n"
+         "            [global.workspace_manager, 'active-workspace-changed', () => this._updateUnredirect()]);\n"),
     ]),
     (f"{EXT}/ding@rastersoft.com/app/fileItemMenu.js", DING_MARK, [
         ("        menuPopover.set_parent(grid.Window);\n        menuPopover.set_pointing_to(fileItem.container.get_allocation());\n",

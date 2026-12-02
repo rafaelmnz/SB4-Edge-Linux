@@ -398,7 +398,9 @@ implemented but not tested on hardware; **[open]** not solved.
 - **Fullscreen windows on the fractionally scaled panel jump when the top bar appears** [verified 2026-11-21]: direct
   scanout lets the display hardware do the 1.667x scaling, a few pixels off GNOME's own; the picture shifts when GNOME
   composites again (top bar/dock shown). Fix: no unredirection for fullscreen windows on fractionally scaled monitors
-  (dock-fix patch 5); integer-scaled monitors keep direct scanout.
+  (dock-fix patch 5); integer-scaled monitors keep direct scanout. Citrix's seamless "fullscreen" is a normal window
+  exactly the monitor's size (not fullscreen to GNOME) and is scanned out too: patch 7 also blocks unredirection
+  while any window covers a whole fractionally scaled monitor [verified 2026-12-02].
 - **Page flips failing after login with two monitors** [verified 2026-11-21]: the login screen's default layout
   leaves hardware planes on other CRTCs than the user's session expects; mutter then moves a plane between CRTCs in
   one commit, the DRM core refuses ("switching CRTC directly", EINVAL), and frames drop until a full modeset. Giving
