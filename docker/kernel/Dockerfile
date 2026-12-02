@@ -7,4 +7,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     debhelper-compat python3 zstd xz-utils lz4 device-tree-compiler curl wget \
     debootstrap ubuntu-keyring mtools dosfstools e2fsprogs fdisk gdisk grub-efi-arm64-bin grub-common \
     && rm -rf /var/lib/apt/lists/*
+# GNU coreutils first in PATH (Ubuntu 26.04 defaults to uutils): uutils' "install -D" fails when parallel jobs create
+# the same directory, which broke the kernel's dtbs_install in bindeb-pkg ("cannot create directory .../allwinner").
+RUN mkdir -p /usr/local/lib/gnu-coreutils \
+    && for f in $(dpkg -L gnu-coreutils | grep '^/usr/bin/gnu'); do ln -s "$f" "/usr/local/lib/gnu-coreutils/${f#/usr/bin/gnu}"; done \
+    && test -x /usr/local/lib/gnu-coreutils/install
+ENV PATH=/usr/local/lib/gnu-coreutils:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 WORKDIR /work
