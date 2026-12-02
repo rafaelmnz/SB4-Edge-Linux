@@ -39,7 +39,7 @@ for s in $steps; do
 	usbc)       step "USB-C helper (extra/usbc)"
 	            run bash -c 'cd /work/extra/usbc && gcc -O2 -Wall -o /work/out/sb4edge-usbc usbc.c' ;;
 	tweaks)     step "system-tweak packages (build-tweaks.sh): out/sb4edge-tweaks*.deb"
-	            run bash -c 'git config --global --add safe.directory /work && /work/build-tweaks.sh' ;;
+	            run bash -c 'git config --global --add safe.directory /work && sh /work/build-tweaks.sh' ;;
 	ssc)        step "libssc + iio-sensor-proxy (ambient light sensor)"; run sh /work/build-ssc.sh ;;
 	fastrpc)    step "Qualcomm fastrpc (adsprpcd)"; run bash /work/build-fastrpc.sh ;;
 	cryptsetup) step "cryptsetup (BitLocker)"; run bash /work/build-cryptsetup.sh ;;
