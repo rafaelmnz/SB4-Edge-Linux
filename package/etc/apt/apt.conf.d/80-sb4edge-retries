@@ -1,0 +1,5 @@
+// sb4edge: ride out short Wi-Fi drops (beacon-loss reconnects take ~8 s) instead of failing the update.
+Acquire::Retries "5";
+Acquire::Retries::Delay "true";
+Acquire::http::Timeout "30";
+Acquire::https::Timeout "30";

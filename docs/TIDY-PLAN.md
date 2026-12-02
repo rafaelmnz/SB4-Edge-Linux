@@ -10,26 +10,27 @@ Status of the installed system against this repo (checked 2026-12-01), and the s
 ### Installed, but not in this repo
 
 All of these are backed up in the private repo `system-tweaks` (snapshots, since 2026-12-01), so nothing is lost.
-The generic ones still need to move here; the personal ones stay there.
+Step 1 (2026-12-01) moved the generic ones here into `package/` and deleted them from system-tweaks; the personal
+ones stay there. Nothing installed on the laptop changed: `package/` is not installed by anything yet (step 3).
 
 | Installed file | Belongs in |
 |---|---|
-| `/usr/lib/sb4edge/sb4edge-wifi-band` + `/usr/lib/systemd/system/sb4edge-wifi-band.service` | here |
-| `/usr/lib/sb4edge/sb4edge-fnkeys` + `/etc/systemd/system/sb4edge-fnkeys.service` | here |
-| `/usr/lib/sb4edge/sb4edge-xwayland-scale` + its user unit (now in `~/.config/systemd/user`) | here |
-| `/usr/lib/sb4edge/sb4edge-camera-wireplumber` + its user unit (now in `~/.config/systemd/user`) | here |
+| `/usr/lib/sb4edge/sb4edge-wifi-band` + `/usr/lib/systemd/system/sb4edge-wifi-band.service` | here (done) |
+| `/usr/lib/sb4edge/sb4edge-fnkeys` + `/etc/systemd/system/sb4edge-fnkeys.service` | here (done; the hard-coded user is now looked up from the active session) |
+| `/usr/lib/sb4edge/sb4edge-xwayland-scale` + its user unit (now in `~/.config/systemd/user`) | here (done) |
+| `/usr/lib/sb4edge/sb4edge-camera-wireplumber` + its user unit (now in `~/.config/systemd/user`) | here (done) |
 | `/usr/lib/systemd/system-sleep/sb4edge-battery-sleep` | here (done: `package/`) |
-| `/etc/apt/apt.conf.d/80-sb4edge-retries`, `/etc/apt/preferences.d/sb4edge-libcamera`, `sb4edge-libfprint` | here |
-| `/etc/systemd/system/geoclue.service.d/60-sb4edge-startup.conf` | here |
-| `/etc/systemd/user/snap.prompting-client.daemon.service.d/80-sb4edge-notify.conf` | here |
-| `/etc/systemd/user/wireplumber-wait-media.service.d/sb4edge-nonfatal.conf` | here |
-| `/etc/tmpfiles.d/sb4edge-windows-media.conf` | here, as a template with the user filled in at install |
-| `~/.config/environment.d/60-sb4edge-gst-decoders.conf` | here (as `/usr/lib/environment.d/`) |
+| `/etc/apt/apt.conf.d/80-sb4edge-retries`, `/etc/apt/preferences.d/sb4edge-libcamera`, `sb4edge-libfprint` | here (done) |
+| `/etc/systemd/system/geoclue.service.d/60-sb4edge-startup.conf` | here (done, as `/usr/lib/systemd/system/geoclue.service.d/`) |
+| `/etc/systemd/user/snap.prompting-client.daemon.service.d/80-sb4edge-notify.conf` | here (done, as `/usr/lib/systemd/user/...`) |
+| `/etc/systemd/user/wireplumber-wait-media.service.d/sb4edge-nonfatal.conf` | here (done, as `/usr/lib/systemd/user/...`) |
+| `/etc/tmpfiles.d/sb4edge-windows-media.conf` | here (done: `package/usr/share/sb4edge/templates/`, `@USER@` to fill in at install) |
+| `~/.config/environment.d/60-sb4edge-gst-decoders.conf` | here (done, as `/usr/lib/environment.d/`) |
 | `/etc/systemd/user/openlogi-agent.service.d/sb4edge-fast-stop.conf` | system-tweaks (third-party app) |
 | `/etc/systemd/system/sb4edge-citrix-direct.service`, `sb4edge-citrix-launchers` (+ user `.path`/`.service`) | system-tweaks |
 | `sb4edge-update.service` (user unit, runs `sb4edge-apps.sh`) | system-tweaks |
 | `/usr/local/libexec/sb4edge-geoclue-diag` | delete (temporary diagnostic) |
-| GNOME extension changes in `~/.local/share/gnome-shell/extensions/sb4edge-tweaks-xr@sb4edge` (screenshot editor) | here (rebuild the `.zip`), then remove the user copy |
+| GNOME extension changes in `~/.local/share/gnome-shell/extensions/sb4edge-tweaks-xr@sb4edge` (screenshot editor) | here (done: `.zip` rebuilt from it); remove the user copy at switch-over |
 
 ### Installed from heredocs in `remaster.sh` / `tools/make-update-script.sh`
 
@@ -58,8 +59,9 @@ These exist in the repo only as text inside a script. Each becomes a real file u
 
 ## Steps
 
-1. **Capture**: copy every generic "not in this repo" file above into `package/` and delete its copy from
-   system-tweaks, so each file lives in exactly one repo. Nothing on the system changes yet.
+1. **Capture** (done 2026-12-01, except the generic files system-tweaks still keeps as snapshots of what this repo
+   only has as heredocs or under `overlay/`: dracut, GRUB, plymouth/ssh/iio-sensor-proxy/GNOME Shell drop-ins, udev
+   rules, `sb4edge-*` units. Those move in step 2, when each becomes a real file under `package/`).
 2. **Restructure**: move `overlay/` files and the heredoc files into `package/` mirroring install paths; move scripts
    to `/usr/lib/sb4edge/` and units to `/usr/lib/systemd/`; split defaults from local values.
 3. **Package**: `debian/` for `sb4edge-tweaks` (conffiles for `/etc`, `postinst` enabling units, `postrm` cleaning

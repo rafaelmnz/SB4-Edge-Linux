@@ -1,0 +1,53 @@
+#!/usr/bin/python3
+"""Pick the Xwayland scale from the monitor setup (Samsung Galaxy Book4 Edge).
+
+X11 apps (Citrix Workspace) are drawn at one scale for all monitors. With the laptop panel at 166 % and an external
+monitor at 100 %, the automatic choice (200 %) makes them soft on the external monitor (shrunk by half) and sharp on
+the panel; 100 % makes them pixel-exact on the external monitor and soft on the panel. So:
+
+  an external monitor at 100 % (or less) is connected  -> xwayland-scaling-factor 1.0
+  otherwise (laptop panel alone, or externals scaled)   -> 0.0 (automatic: sharp on the panel)
+
+Watches GNOME's monitor configuration (MonitorsChanged) and changes the setting only when the wanted value changes.
+"""
+from gi.repository import Gio, GLib
+
+DC = ("org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig", "org.gnome.Mutter.DisplayConfig")
+SCHEMA, KEY = "org.gnome.mutter.wayland", "xwayland-scaling-factor"
+
+
+class Daemon:
+    def __init__(self):
+        self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+        self.settings = Gio.Settings.new(SCHEMA)
+        self.dc = None
+        Gio.bus_watch_name_on_connection(self.bus, DC[0], 0, self.appeared, None)
+
+    def appeared(self, _conn, _name, _owner):
+        self.dc = Gio.DBusProxy.new_sync(self.bus, 0, None, *DC)
+        self.dc.connect("g-signal", lambda _p, _s, sig, _a: sig == "MonitorsChanged" and self.update())
+        self.update()
+
+    def update(self):
+        try:
+            _serial, _monitors, logical, _props = self.dc.call_sync("GetCurrentState", None, 0, -1, None).unpack()
+        except GLib.Error as e:
+            print(f"GetCurrentState: {e.message}", flush=True)
+            return
+        external_1x = []
+        for _x, _y, scale, _transform, _primary, monitors, _p in logical:
+            names = [m[0] for m in monitors]
+            if scale <= 1.0 and any(not n.startswith("eDP") for n in names):
+                external_1x += names
+        want = 1.0 if external_1x else 0.0
+        have = self.settings.get_double(KEY)
+        if abs(have - want) > 1e-6:
+            self.settings.set_double(KEY, want)
+            Gio.Settings.sync()
+            why = f"external monitor at 100 %: {', '.join(external_1x)}" if external_1x else "no external monitor at 100 %"
+            print(f"{why}: Xwayland scale {have:g} -> {want:g} ({'100 %' if want else 'automatic'})", flush=True)
+
+
+if __name__ == "__main__":
+    Daemon()
+    GLib.MainLoop().run()

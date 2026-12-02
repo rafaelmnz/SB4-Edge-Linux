@@ -1,0 +1,12 @@
+[Unit]
+Description=Xwayland scale by monitor setup: 100 % with an external 100 % monitor, automatic otherwise (sb4edge)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/lib/sb4edge/sb4edge-xwayland-scale
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

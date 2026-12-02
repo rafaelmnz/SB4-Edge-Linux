@@ -1,0 +1,3 @@
+Package: libfprint-2-2 gir1.2-fprint-2.0
+Pin: version *+sb4edge*
+Pin-Priority: 1001
