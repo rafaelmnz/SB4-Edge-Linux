@@ -30,4 +30,7 @@
 /etc/NetworkManager/conf.d/zz-sb4edge-wifi-mac.conf	local pinned Wi-Fi MAC (overrides the packaged default)
 /etc/systemd/system/sb4edge-citrix-direct.service	Citrix route (personal)
 /usr/lib/sb4edge/sb4edge-citrix-launchers	Citrix launcher fixer (personal)
+/etc/systemd/system/sb4edge-update.service	app updater, run as root by its timer (personal)
+/etc/systemd/system/sb4edge-update.timer	app updater timer (personal)
+/usr/local/sbin/sb4edge-apps	app updater script, root-owned (personal)
 /etc/systemd/user/openlogi-agent.service.d/sb4edge-fast-stop.conf	OpenLogi drop-in (personal app)
