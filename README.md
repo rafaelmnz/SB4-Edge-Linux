@@ -42,7 +42,7 @@ headers packages from the same release and put them next to the script.
 | Camera (OV02C10) | works | libcamera with an OV02C10 sensor helper |
 | USB-C (both ports) | works | SuperSpeed in both orientations, DisplayPort alt mode, charging |
 | USB-A | works | SuperSpeed |
-| HDMI | works | |
+| HDMI | works | external monitor brightness (DDC/CI) from a slider in the system menu |
 | GPU (Adreno X1-85) | works | OpenGL 4.6, OpenGL ES 3.2, Vulkan 1.4 (Mesa) |
 | NPU (Hexagon, 45 TOPS) | partial | firmware runs and is reachable (`/dev/fastrpc-cdsp`); load, temperature and firmware state in Resources (NPU page). Apps cannot use it yet: Qualcomm's runtime (QNN/FastRPC libraries) is not packaged for Ubuntu |
 | Video decoding/encoding (Iris) | works | hardware H.264, HEVC, VP9, AV1 decode and H.264/HEVC encode; see [Hardware acceleration](#hardware-acceleration) |
@@ -78,6 +78,10 @@ Known issues: switching a USB-C port from DisplayPort back to USB 3 can fail unt
   "When the Lid Is Closed" chooses Do Nothing / Sleep / Hibernate / Shut Down, on battery and plugged in; Settings ->
   Users -> Fingerprint can relabel which finger a print is. An apt hook rebuilds both packages with the patches when Ubuntu
   updates them.
+- **GNOME extensions** (`overlay/gnome/extensions/*.zip`, in `sb4edge-tweaks`, enabled by default): the project's own
+  `sb4edge-tweaks-xr` (screenshot, OCR, overview and RustDesk helpers), Brightness control using ddcutil (a slider
+  per external monitor, with defaults tested over HDMI on a Samsung Odyssey G95NC), Hide Top Bar (Multi-Monitor,
+  with fixes), SimpleWeather and Top Bar Organizer Plus. Installed system-wide only, never per user.
 - Rebuilt Ubuntu packages: cryptsetup (BitLocker volumes from recent Windows 11), libcamera (OV02C10), Resources
   (Oryon CPU temperature and core count, Adreno GPU monitoring, Hexagon NPU page: compute DSP load, firmware state
   and temperature), libfprint with SDCP (`extra/libfprint`, fingerprint reader).
@@ -173,7 +177,8 @@ three squashfs layers, without timestamps).
 
 `fw/`, `windows-files/` and `sensors/qcom-root` come from Samsung's and Qualcomm's Windows drivers for this laptop.
 They are included so the image can be built, and remain the property of their owners. Upstream sources used:
-Linux, quic/fastrpc, libssc, iio-sensor-proxy, libfprint, rEFInd, Ubuntu.
+Linux, quic/fastrpc, libssc, iio-sensor-proxy, libfprint, rEFInd, Ubuntu, and the GNOME extensions in
+`overlay/gnome/extensions/` (each under its own license, e.g. daitj/gnome-display-brightness-ddcutil, GPL-3.0).
 
 ## Credits and references
 
