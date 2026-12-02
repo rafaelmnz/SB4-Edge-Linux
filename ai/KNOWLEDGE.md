@@ -409,6 +409,11 @@ implemented but not tested on hardware; **[open]** not solved.
   popup's opaque region slightly larger than what it paints; mutter then culls the window behind that strip and the
   wallpaper shows through. A 99.5 % opaque menu background (user gtk.css, kept by sb4edge-gnome-persist) avoids it.
   A box-shadow spread used as a hairline made GTK cut off the menu's last item; an inside `outline` does not.
+- **External monitor brightness (DDC/CI)** [verified 2026-11-15, Odyssey G95NC over HDMI]: ddcutil plus the extension
+  `display-brightness-ddcutil@themightydeity.github.com` (v60, GPL-3.0), shipped in `sb4edge-tweaks` from
+  `overlay/gnome/extensions/` with two schema defaults changed in the zip: `disable-display-state-check=true` (the
+  G95NC reports D6=x00 and stayed on "initializing") and `ddcutil-additional-args='--noverify'` (verify read back
+  too early; the retries made the slider jump). A per-user copy in `~/.local/share` would override it: none.
 - **Overview Esc:** `snapd-search-provider@canonical.com` (declares GNOME 48-49) breaks Esc on GNOME 51; disabled.
   The `overview` feature of `sb4edge-tweaks-xr` adds Esc / empty-click close and workspace-preview click to switch [verified].
 - **sb4edge-tweaks-xr@sb4edge** [verified 2026-11-21, nested shell]: the project's own GNOME extensions in one (features

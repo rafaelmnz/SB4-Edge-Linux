@@ -236,34 +236,8 @@ mkdir -p "$B/etc/systemd/system/multi-user.target.wants"
 # G95NC a hotplug helper loads an EDID with 5120x1440 @ 75 Hz while it is connected (cleared on unplug).
 # External monitor brightness (DDC/CI, verified on the Odyssey G95NC over HDMI, 2026-11-15): ddcutil (network packages
 # above), uaccess on msm's DP AUX I2C buses only (ddcutil's own rule matches PCI display adapters), and the GNOME
-# extension "Brightness control using ddcutil" (daitj/gnome-display-brightness-ddcutil, GPL-3.0, v59 from
-# extensions.gnome.org, GNOME 49-50) enabled by default: a slider per monitor in the system menu.
-EXT=display-brightness-ddcutil@themightydeity.github.com
-mkdir -p "$B/usr/share/gnome-shell/extensions/$EXT"
-python3 -m zipfile -e "/work/overlay/gnome/$EXT.zip" "$B/usr/share/gnome-shell/extensions/$EXT"
-# v59 declares GNOME 49-50 and works on 51 unchanged. Defaults: skip the display-state check (the Odyssey G95NC
-# reports D6=x00 and was skipped, stuck on "initializing") and --noverify (verify reads back too early, the retries
-# made the slider jump the wrong way).
-python3 - "$B/usr/share/gnome-shell/extensions/$EXT/metadata.json" <<"PY"
-import json, sys
-p = sys.argv[1]; m = json.load(open(p))
-m["shell-version"] = sorted(set(m["shell-version"]) | {"51"}, key=int)
-json.dump(m, open(p, "w"), indent=2)
-PY
-X="$B/usr/share/gnome-shell/extensions/$EXT/schemas/org.gnome.shell.extensions.display-brightness-ddcutil.gschema.xml"
-python3 - "$X" <<"PY"
-import re, sys
-p = sys.argv[1]; s = open(p).read()
-def default(key, value):
-    global s
-    s, n = re.subn(r'(<key type="\w" name="%s">\s*<default>)(.*?)(</default>)' % key, lambda m: m.group(1) + value + m.group(3), s, flags=re.S)
-    assert n == 1, key
-default("disable-display-state-check", "true")
-default("ddcutil-additional-args", "'--noverify'")
-open(p, "w").write(s)
-PY
-chroot "$B" glib-compile-schemas "/usr/share/gnome-shell/extensions/$EXT/schemas"
-chmod -R u=rwX,go=rX "$B/usr/share/gnome-shell/extensions/$EXT"
+# extension "Brightness control using ddcutil" (daitj/gnome-display-brightness-ddcutil, GPL-3.0), shipped in
+# sb4edge-tweaks with the extensions below and enabled by default: a slider per monitor in the system menu.
 # Extensions installed on the reference laptop (overlay/gnome/extensions/*.zip, hidetopbar-multimonitor with sb4edge
 # fixes), system-wide and enabled by 90-sb4edge-extensions.gschema.override.
 # authd (cloud/OIDC login) and USBGuard are not installed: Ubuntu's defaults made every login/unlock log "PAM service
