@@ -59,7 +59,7 @@ installed as `/etc/default/grub.d/...`), at the locations in the table above. Ev
 conffile. Files that belong with the extended install's fingerprint/camera stack go in `package-standard/` instead.
 `overlay/` keeps only inputs that are not installed as-is (GNOME extension zips, the live ISO's `grub.cfg`).
 `remaster.sh` installs both packages into the image and `tools/make-update-script.sh` embeds them; neither copies
-single repo files any more (only build outputs, firmware and the patched third-party ddcutil extension). When you
+single repo files any more (only build outputs and firmware). When you
 move or rename a file, add its old path to `debian-tweaks/legacy-paths`.
 
 ## 4. No leftovers
