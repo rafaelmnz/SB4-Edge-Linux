@@ -1,0 +1,33 @@
+# sb4edge-* files on the system that no package owns, on purpose. Read by tools/drift-check.sh.
+# <shell glob> <TAB> <reason>   (a glob ending in /* also matches everything below that folder)
+# Anything not covered here, and not owned by a package, is drift: package it, move it to system-tweaks (and list it
+# below as local), or delete it.
+
+# Generated or state, not configuration
+/var/lib/sb4edge/*	state kept by sb4edge scripts (backlight levels, Fn mode, rebuilds, sensor registry, checksums)
+/var/lib/systemd/deb-systemd-helper-enabled/*	deb-systemd-helper's record of enabled units
+/var/lib/systemd/deb-systemd-user-helper-enabled/*	deb-systemd-helper's record of enabled user units
+/var/lib/kdump/*	kdump-tools' copies for the installed kernels
+/boot/initrd.img-*-sb4edge*	initramfs built for the installed sb4edge kernel
+/usr/lib/sb4edge/gdm-overlay/*	written by sb4edge-gdm-fp-overlay from the installed gnome-shell
+/etc/tmpfiles.d/sb4edge-windows-media.conf	written by the package's postinst from /etc/default/sb4edge-windows-mount
+
+# Built or third-party files installed by remaster.sh / the updater, not in the package yet
+/usr/lib/sb4edge/ssc/*	libssc + iio-sensor-proxy build (build-ssc.sh)
+/usr/lib/sb4edge/fluence/adsprpcd	fastrpc build (build-fastrpc.sh)
+/usr/lib/sb4edge/fluence/lib/*	fastrpc libraries
+/usr/lib/sb4edge/fluence/adsp/*	Windows-derived ADSP files (windows-files/adsp)
+/usr/lib/sb4edge/refind/refind_aa64.efi	rEFInd binary (refind/*.deb)
+/usr/lib/sb4edge/refind/themes/*	rEFInd theme (refind/theme)
+/usr/lib/firmware/edid/sb4edge-edid.bin	panel EDID (display/)
+/usr/lib/firmware/sb4edge/*	device-tree overlays (dtbo/)
+/usr/share/gnome-shell/extensions/sb4edge-tweaks-xr@sb4edge/*	Book 4 Edge Tweaks, unpacked from overlay/gnome/extensions
+/usr/share/sb4edge/patches/*	GNOME patches for sb4edge-gnome-rebuild (patches/)
+
+# This machine only: kept in the private system-tweaks repo
+/etc/default/sb4edge-kbd-ambient	local keyboard-backlight thresholds
+/etc/default/sb4edge-windows-mount	local Windows volume and user
+/etc/NetworkManager/conf.d/zz-sb4edge-wifi-mac.conf	local pinned Wi-Fi MAC (overrides the packaged default)
+/etc/systemd/system/sb4edge-citrix-direct.service	Citrix route (personal)
+/usr/lib/sb4edge/sb4edge-citrix-launchers	Citrix launcher fixer (personal)
+/etc/systemd/user/openlogi-agent.service.d/sb4edge-fast-stop.conf	OpenLogi drop-in (personal app)

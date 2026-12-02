@@ -87,5 +87,9 @@ rEFInd theme and EFI binaries (`refind/`), and the GNOME extension zips (unpacke
    would have missed. `postinst` now adopts the packaged version when only moved paths or comments differ.
    Still on the laptop by hand: the per-user copies in `~/.config/systemd/user` (`sb4edge-xwayland-scale`,
    `sb4edge-camera-wireplumber`, which shadow the packaged units) and the per-user GNOME extension copy.
-5. **Guard**: `tools/drift-check.sh` compares installed files with the package and lists strays (`sb4edge-*` files
-   no package owns). Run it after every change.
+5. **Guard** (done 2026-12-01): `tools/drift-check.sh` (read-only, no root) checks that the installed package is as
+   new as `package/`, `dpkg --verify` (your `/etc` edits listed, not counted), copies in `/etc` or the home folder
+   that override packaged files, dpkg leftovers, and `sb4edge` files no package owns, except those in
+   `tools/drift-allow` (state, generated files, builds not packaged yet, this machine's own settings), each with its
+   reason. Its first run found six hand-installed copies the migration list missed, two retired files and a home
+   folder duplicate; the list now covers them.

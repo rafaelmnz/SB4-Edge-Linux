@@ -15,7 +15,10 @@ sum() { for f in "$@"; do [ -e "$f" ] && sha256sum "$f"; done 2>/dev/null | sha2
 #    file after the path changes, otherwise move them aside so nothing is lost.
 # Old -> new paths (from legacy-paths) as a sed script, so a file that only names a moved file counts as unchanged.
 MAP=$(mktemp); trap 'rm -f "$MAP"' EXIT
-grep -v '^#' "$D/legacy-paths" | while IFS='	' read -r old new; do [ -n "$old" ] && printf 's#%s#%s#g\n' "$old" "$new"; done > "$MAP"
+# (if, not &&: a loop whose last line ends in a false && list fails the pipeline, and set -e stops postinst)
+grep -v '^#' "$D/legacy-paths" | while IFS='	' read -r old new; do
+	if [ -n "$old" ] && [ "$new" != - ]; then printf 's#%s#%s#g\n' "$old" "$new"; fi
+done > "$MAP"
 echo 's#\.\./sb4edge-#/usr/lib/systemd/system/sb4edge-#g' >> "$MAP"
 norm() { sed -f "$MAP" "$1"; }
 # Text files that differ only in comments count as the same (older copies often have older comments).
@@ -24,6 +27,13 @@ same() { cmp -s "$1" "$2" || norm "$1" | cmp -s - "$2" ||
 	{ grep -Iq . "$1" && grep -Iq . "$2" && [ "$(code "$1")" = "$(code "$2")" ]; }; }
 grep -v '^#' "$D/legacy-paths" | while IFS='	' read -r old new; do
 	[ -n "$old" ] || continue
+	if [ "$new" = - ]; then
+		[ -e "$old" ] || [ -L "$old" ] || continue
+		dpkg-query -S "$old" >/dev/null 2>&1 && continue
+		rm -f "$old"; say "removed retired $old"
+		case $(dirname "$old") in /usr/lib/sb4edge/*) rmdir "$(dirname "$old")" 2>/dev/null || true ;; esac
+		continue
+	fi
 	if [ -L "$old" ]; then rm -f "$old"; say "removed old link $old"; continue; fi
 	[ -f "$old" ] || continue
 	dpkg-query -S "$old" >/dev/null 2>&1 && continue    # another package owns it
@@ -42,9 +52,13 @@ for f in $(dpkg-query --control-show sb4edge-tweaks conffiles 2>/dev/null | awk 
 	[ -f "$f.dpkg-dist" ] && [ -f "$f" ] || continue
 	if same "$f" "$f.dpkg-dist"; then mv -f "$f.dpkg-dist" "$f"; say "updated $f (only paths or comments differed)"; fi
 done
-# Enable links left pointing at a removed unit file.
+# Enable links left pointing at a removed unit file: point them at the packaged unit (so the unit stays enabled and
+# deb-systemd-helper sees it as such), or remove them if no package ships that unit.
 for l in /etc/systemd/system/*.wants/sb4edge-* /etc/systemd/user/*.wants/sb4edge-*; do
-	[ -L "$l" ] && [ ! -e "$l" ] && { rm -f "$l"; say "removed broken link $l"; }
+	[ -L "$l" ] && [ ! -e "$l" ] || continue
+	case $l in /etc/systemd/user/*) u=/usr/lib/systemd/user/${l##*/} ;; *) u=/usr/lib/systemd/system/${l##*/} ;; esac
+	if [ -f "$u" ]; then ln -sfn "$u" "$l"; say "repointed $l to $u"
+	else rm -f "$l"; say "removed broken link $l"; fi
 done
 
 # 2. Units: enabled on first install, like debhelper does; a unit you turned off stays off.
