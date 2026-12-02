@@ -21,11 +21,15 @@ changes or removes a tweak. If a rule gets in the way, stop and ask; do not work
 
 ## 2. How things get installed
 
-- One Debian package, `sb4edge-tweaks`, built from `package/` by `./build-tweaks.sh` (maintainer scripts, unit list
-  and the list of old hand-installed paths are in `debian-tweaks/`). `dpkg -L sb4edge-tweaks` lists every installed
-  file, upgrades replace files, removal leaves nothing behind, and rollback means reinstalling the previous version.
-- Install or upgrade: `sudo apt install ./out/sb4edge-tweaks_<version>_arm64.deb` (apt keeps your edits to `/etc`
-  files). Never copy single files from `package/` onto the system.
+- Two Debian packages, built by `./build-tweaks.sh` (or `./build.sh tweaks`, in the container):
+  `sb4edge-tweaks` from `package/` plus the GNOME extensions in `overlay/gnome/extensions/` (scripts in
+  `debian-tweaks/`), and `sb4edge-tweaks-standard` from `package-standard/`: the fingerprint and camera files, which
+  need the rebuilt libfprint/libcamera of Ubuntu's extended install (scripts in `debian-tweaks-standard/`).
+  `dpkg -L` lists every installed file, upgrades replace files, removal leaves nothing behind, and rollback means
+  reinstalling the previous version.
+- Install or upgrade: `sudo apt install ./out/sb4edge-tweaks_<version>_arm64.deb
+  ./out/sb4edge-tweaks-standard_<version>_all.deb` (the second only with the extended install; apt keeps your edits to
+  `/etc` files). Never copy single files from `package/` onto the system.
 - A new unit to enable goes in `debian-tweaks/units`. A file that moves or is renamed: add its old path to
   `debian-tweaks/legacy-paths`, so installed machines lose the old copy.
 - Patched Ubuntu packages keep their `+sb4edge<N>` version suffix and are pinned in
@@ -46,15 +50,17 @@ Everything is named `sb4edge-*` (or `NN-sb4edge-*` where the order matters). Use
 | tmpfiles, modules-load, modprobe | `/usr/lib/tmpfiles.d/`, `/usr/lib/modules-load.d/`, `/usr/lib/modprobe.d/` | |
 | Settings read by our scripts | `/etc/default/sb4edge-<name>` | Shipped as a dpkg conffile with the defaults; your values stay across upgrades. Values for this machine are kept in system-tweaks. |
 | Data, patches, firmware helpers | `/usr/share/sb4edge/` | |
-| GNOME extension | `/usr/share/gnome-shell/extensions/` | No per-user copy in `~/.local/share`: it silently overrides the system one. |
+| GNOME extension | `/usr/share/gnome-shell/extensions/` | Zipped in `overlay/gnome/extensions/`, unpacked into `sb4edge-tweaks` by the build. No per-user copy in `~/.local/share`: it silently overrides the system one. |
 | Boot (GRUB, dracut, kernel hooks) | `/etc/default/grub.d/`, `/etc/dracut.conf.d/`, `/etc/kernel/postinst.d/`, `/etc/grub.d/` | These tools only read `/etc`; conffiles. |
 | Files of other packages (e.g. `/etc/plymouth/plymouthd.conf`) | never shipped | Ship our version under `/usr/share/sb4edge/` and let `postinst` copy it in when needed. |
 
 In the repo, every installed file lives under `package/` at its install path (`package/etc/default/grub.d/...` is
 installed as `/etc/default/grub.d/...`), at the locations in the table above. Everything under `package/etc/` is a
-conffile. `overlay/` keeps only inputs that are not installed as-is (GNOME extension zips, the live ISO's
-`grub.cfg`). `tools/make-update-script.sh` embeds the built package; `remaster.sh` still copies `package/` files one
-by one: when you move or rename a file, update its line there too (and `debian-tweaks/legacy-paths`).
+conffile. Files that belong with the extended install's fingerprint/camera stack go in `package-standard/` instead.
+`overlay/` keeps only inputs that are not installed as-is (GNOME extension zips, the live ISO's `grub.cfg`).
+`remaster.sh` installs both packages into the image and `tools/make-update-script.sh` embeds them; neither copies
+single repo files any more (only build outputs, firmware and the patched third-party ddcutil extension). When you
+move or rename a file, add its old path to `debian-tweaks/legacy-paths`.
 
 ## 4. No leftovers
 

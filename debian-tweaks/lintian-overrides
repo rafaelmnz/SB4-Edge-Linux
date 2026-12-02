@@ -1,6 +1,3 @@
-# The rebuilt +sb4edge libcamera and libfprint must not be replaced by Ubuntu's: pinned on purpose.
-sb4edge-tweaks: package-installs-apt-preferences [etc/apt/preferences.d/sb4edge-libcamera]
-sb4edge-tweaks: package-installs-apt-preferences [etc/apt/preferences.d/sb4edge-libfprint]
 # Masks brltty's broken rule in /usr/lib/udev/rules.d: only a file of the same name in /etc can do that.
 sb4edge-tweaks: udev-rule-in-etc [etc/udev/rules.d/85-brltty.rules]
 # The Bluetooth address must be set when the adapter appears.
