@@ -88,7 +88,10 @@ fi
 # 3. Settings that belong to other packages or to this machine.
 P=/etc/plymouth/plymouthd.conf
 if [ -f /usr/share/sb4edge/plymouthd.conf ] && ! grep -qs '^UseSimpledrm=0' "$P"; then
-	if [ -f "$P" ]; then L=/var/lib/sb4edge/legacy/$(date +%Y%m%d); mkdir -p "$L/etc/plymouth"; cp -a "$P" "$L$P"; fi
+	# Keep a copy only if it had settings of its own (not plymouth's stock comments-only file).
+	if grep -qsvE '^[[:space:]]*(#|$|\[)' "$P"; then
+		L=/var/lib/sb4edge/legacy/$(date +%Y%m%d); mkdir -p "$L/etc/plymouth"; cp -a "$P" "$L$P"
+	fi
 	cp /usr/share/sb4edge/plymouthd.conf "$P"; say "set UseSimpledrm=0 in $P"
 fi
 W=/etc/tmpfiles.d/sb4edge-windows-media.conf
