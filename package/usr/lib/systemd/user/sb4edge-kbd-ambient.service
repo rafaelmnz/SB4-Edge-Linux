@@ -5,7 +5,7 @@ After=graphical-session.target
 ConditionPathExists=/usr/lib/sb4edge/ssc/iio-sensor-proxy
 
 [Service]
-ExecStart=/usr/libexec/sb4edge-kbd-ambient
+ExecStart=/usr/lib/sb4edge/sb4edge-kbd-ambient
 Restart=on-failure
 RestartSec=5
 

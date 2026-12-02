@@ -3,7 +3,7 @@ Description=Remember the panel and keyboard backlight levels chosen in the user 
 After=systemd-logind.service
 
 [Service]
-ExecStart=/usr/libexec/sb4edge-backlight watch
+ExecStart=/usr/lib/sb4edge/sb4edge-backlight watch
 Restart=on-failure
 RestartSec=5
 
