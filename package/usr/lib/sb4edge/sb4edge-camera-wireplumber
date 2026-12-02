@@ -1,0 +1,13 @@
+#!/bin/sh
+# sb4edge: user services run from boot (linger, for Remote Control), so WirePlumber starts before the graphical
+# login, without the seat ACLs on /dev/media0 and /dev/udmabuf. libcamera then finds no camera and WirePlumber never
+# retries (wireplumber-wait-media gives up before login). At graphical-session start: wait for the ACLs, and restart
+# WirePlumber once if PipeWire still has no libcamera camera.
+for i in $(seq 60); do [ -r /dev/media0 ] && [ -w /dev/udmabuf ] && break; sleep 0.5; done
+[ -r /dev/media0 ] || exit 0
+has_cam() { pw-dump 2>/dev/null | grep -q '"libcamera_input\.'; }
+for i in 1 2 3 4 5 6; do has_cam && exit 0; sleep 1; done
+echo "no libcamera camera in PipeWire: restarting WirePlumber"
+systemctl --user restart wireplumber.service
+for i in $(seq 10); do has_cam && { echo "camera available"; exit 0; }; sleep 1; done
+echo "camera still missing after restart" >&2; exit 1

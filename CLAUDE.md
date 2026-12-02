@@ -1,0 +1,75 @@
+@AGENTS.md
+
+# Keeping the system tidy
+
+How changes to this laptop's system are made. These rules apply to every session (Claude or Codex) that adds,
+changes or removes a tweak. If a rule gets in the way, stop and ask; do not work around it.
+
+## 1. One source of truth
+
+- **This repository** (`~/src/SB4-Edge-Linux`, GitHub `rafaelmnz/SB4-Edge-Linux`) holds every tweak meant for any
+  Galaxy Book4 Edge: scripts, units, rules, config defaults, patches.
+- **Machine-only settings** (Wi-Fi country, a pinned MAC address, Citrix, RustDesk, Windows partition UUIDs,
+  anything with personal data) never go in this repo: it is public. They live in the private repo
+  `rafaelmnz/system-tweaks` (`~/src/system-tweaks`, see its `CLAUDE.md`), installed as local overrides under `/etc`.
+  A file belongs in one of the two repos, never both.
+- **Never edit an installed file in place** (`/usr/lib/sb4edge/*`, units, rules, `/etc/...`). Edit the repo, rebuild,
+  reinstall. A quick on-machine test edit is fine only if the same change lands in the repo in the same session, and
+  the installed file is then reinstalled from the repo.
+- **No file generated from inside a script.** Anything installed on the system is a real file in the repo, not a
+  heredoc in `remaster.sh`, `tools/make-update-script.sh` or an install script.
+
+## 2. How things get installed
+
+- Target: one Debian package, `sb4edge-tweaks`, built from this repo. `dpkg -L sb4edge-tweaks` lists every installed
+  file, upgrades replace files, removal leaves nothing behind, and rollback means reinstalling the previous version.
+- Until that package exists: install with the existing tools, and add every file you put on the system by hand to the
+  repo in the same session, in the layout below.
+- Patched Ubuntu packages keep their `+sb4edge<N>` version suffix and are pinned in
+  `/etc/apt/preferences.d/sb4edge-*`. The pins come from the repo too.
+
+## 3. Where installed files go
+
+Everything is named `sb4edge-*` (or `NN-sb4edge-*` where the order matters). Use only these places:
+
+| What | Installed to | Notes |
+|---|---|---|
+| Scripts and helper binaries | `/usr/lib/sb4edge/` | The only folder for executables. Not `/usr/libexec`, `/usr/sbin`, `/usr/local`. A command people type gets a symlink in `/usr/bin`. |
+| System services, timers, paths | `/usr/lib/systemd/system/` | `/etc/systemd/system/` is for local overrides only, never shipped files. |
+| User services | `/usr/lib/systemd/user/` | Not `~/.config/systemd/user/`, except purely personal units. |
+| Drop-ins for other packages' units | `/usr/lib/systemd/{system,user}/<unit>.d/sb4edge-*.conf` | |
+| Sleep hooks | `/usr/lib/systemd/system-sleep/` | |
+| udev rules | `/usr/lib/udev/rules.d/` | |
+| tmpfiles, modules-load, modprobe | `/usr/lib/tmpfiles.d/`, `/usr/lib/modules-load.d/`, `/usr/lib/modprobe.d/` | |
+| Config defaults read by our scripts | `/usr/share/sb4edge/defaults/<name>` | The script reads the default, then `/etc/default/sb4edge-<name>` if it exists (local override). |
+| Data, patches, firmware helpers | `/usr/share/sb4edge/` | |
+| GNOME extension | `/usr/share/gnome-shell/extensions/` | No per-user copy in `~/.local/share`: it silently overrides the system one. |
+| Boot (GRUB, dracut, kernel hooks) | `/etc/default/grub.d/`, `/etc/dracut.conf.d/`, `/etc/kernel/postinst.d/` | These tools only read `/etc`; ship them as dpkg conffiles. |
+
+In the repo, every installed file lives under `package/` at its install path (`package/etc/default/grub.d/...` is
+installed as `/etc/default/grub.d/...`). Add new files at the locations in the table above. Some existing files
+still sit at older locations (`package/usr/libexec/`, `package/usr/sbin/`, `package/etc/systemd/system/`); they move
+to the table's locations together with the `.deb` (`docs/TIDY-PLAN.md`, step 3). `overlay/` keeps only inputs that
+are not installed as-is (GNOME extension zips, the live ISO's `grub.cfg`). `remaster.sh` and
+`tools/make-update-script.sh` install from `package/`: when you move or rename a file there, update both.
+
+## 4. No leftovers
+
+- No `.prev`, `.bak`, `.orig` or `mktemp` folders left in system folders or `/var/backups`. To keep a fallback,
+  rely on the previous package version.
+- Scratch work lives in `dev/scratch/` (git-ignored) or the session's temp folder and is deleted when the task ends.
+  No work folders under `~/Documents`.
+- Experiments go on a git branch, not in a copy of the repo.
+- Kernels: keep the running `sb4edge` kernel, one previous `sb4edge` kernel, and Ubuntu's generic kernel as a fallback.
+  Purge older ones with `apt purge`, never by deleting files in `/boot`.
+
+## 5. Every change, in order
+
+1. Check what is there now: `dpkg -S <path>` (who owns it), and the repo file it should come from.
+2. Change the repo first, on a branch.
+3. Install, then verify the installed file matches the repo and the service, rule or hook actually runs (journal).
+4. Remove whatever the change replaced: old script names, units, `.wants` links, drop-ins.
+5. Run `scripts/check-secrets.sh` before any commit meant for GitHub.
+6. Tell the user what was installed or removed, by full path.
+
+Before deleting anything outside the repo, list it and get the user's OK.

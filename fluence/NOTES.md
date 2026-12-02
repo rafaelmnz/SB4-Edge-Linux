@@ -73,7 +73,7 @@
 
 ## 2026-11-15: Fluence in the ISO
 - Topology: tplg/X1E80100-GalaxyBook4Edge-sb4edge.m4 + build-sb4edge.sh (run in sb4build) -> X1E80100-GalaxyBook4Edge-
-  sb4edge-tplg.bin, copied to overlay/audio/X1E80100-GalaxyBook4Edge-tplg.bin (Omarchy original: tplg/omarchy-orig-tplg.bin).
+  sb4edge-tplg.bin, copied to package/usr/lib/firmware/updates/qcom/x1e80100/X1E80100-GalaxyBook4Edge-tplg.bin (Omarchy original: tplg/omarchy-orig-tplg.bin).
   CRD topology (superset of Omarchy's: adds MultiMedia7/DP2) with MultiMedia4 plain (raw mic, 48k 1-4 ch) and new
   MultiMedia8 (hw:0,7, 16 kHz stereo only, sg/cont 0x4015, mods 0x60E0..; pre 0x60ee IIR, custom 0x60ef Fluence).
   Verified live: both captures, speakers play with no DSP errors.

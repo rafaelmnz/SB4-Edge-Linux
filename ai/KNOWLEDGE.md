@@ -16,7 +16,7 @@ implemented but not tested on hardware; **[open]** not solved.
 - Internal storage is **UFS** (`/dev/sda`), not NVMe. Windows layout: ESP 260 MB (label SYSTEM), MSR, BitLocker C:,
   Recovery.
 - Boots Linux with a **devicetree** (no usable ACPI for Linux). The DTB is selected at boot by the **stubble** EFI
-  stub from SMBIOS CHIDs (`overlay/hwids/*.json`, computed by `chid.py`), so one kernel image serves several models.
+  stub from SMBIOS CHIDs (`package/usr/share/sb4edge/hwids/*.json`, computed by `chid.py`), so one kernel image serves several models.
 - **Secure Boot must be off** (the stubble-wrapped kernel is unsigned). With Secure Boot off, BitLocker measures the
   boot path: Windows asks for the recovery key once after the boot menu changes;
   `manage-bde -protectors -disable C: -RebootCount 1` then a boot via the new path reseals it.
@@ -121,7 +121,7 @@ implemented but not tested on hardware; **[open]** not solved.
   48.6 Hz idle, 120 Hz moving.
 - msm PSR (`msm.psr_enabled=1`) flickers/blanks on X1E: not used.
 - Brightness memory: GDM's greeter idle-dim (30%) leaked into the saved value; fixed with greeter dconf
-  `idle-dim=false` + a saver service (`overlay/backlight`).
+  `idle-dim=false` + a saver service (`sb4edge-backlight` in `package/`).
 
 ## Keyboard, Fn keys, fan, performance modes
 
@@ -224,7 +224,7 @@ implemented but not tested on hardware; **[open]** not solved.
 
 - Wi-Fi WCN7850 (17cb:1107, board-id 255): linux-firmware lacks the board entry; reuse the shared board-id 255
   data in a board-2.bin entry (`ath12k-board2-add.py`). Samsung's Windows bdwlan.elf crashes the firmware.
-- Bluetooth: needs a stable public address set at boot (`overlay/sb4edge-bt-addr`, mgmt socket).
+- Bluetooth: needs a stable public address set at boot (`package/usr/libexec/sb4edge-bt-addr`, mgmt socket).
 
 ## Ambient light sensor
 
@@ -300,7 +300,7 @@ implemented but not tested on hardware; **[open]** not solved.
   the lock screen ignored the finger with text in the field. gdm-password now skips exactly that module
   (`auth [success=1 default=ignore] pam_permit.so` before `@include common-auth`, only while it is the first auth
   line); the background service then always has the reader [verified]. sudo/polkit keep fingerprint.
-  `overlay/gnome/sb4edge-gnome-persist` maintains these PAM lines across upgrades.
+  `package/usr/lib/sb4edge/sb4edge-gnome-persist` maintains these PAM lines across upgrades.
 
 ## Boot
 
@@ -351,8 +351,8 @@ implemented but not tested on hardware; **[open]** not solved.
 - cryptsetup 2.8.4 rejected recent Windows 11 BitLocker volumes ("Unexpected metadata entry value '36'": a new
   12-byte entry in the clear-key VMK); patched to skip unknown VMK entries (`patches/cryptsetup`).
 - Mount NTFS with ntfs-3g only: ntfs3 mounts a hibernated (Fast Startup) volume read-write.
-- **Read-only Windows drive with per-folder unlock** (`windows/sb4edge-windows-mount`, Files menu
-  `windows/sb4edge-unlock-folder.py`) [verified 2026-11-21]: ntfs-3g read-write at a root-only path, the /run/media
+- **Read-only Windows drive with per-folder unlock** (`package/usr/lib/sb4edge/sb4edge-windows-mount`, Files menu
+  `package/usr/share/nautilus-python/extensions/sb4edge-unlock-folder.py`) [verified 2026-11-21]: ntfs-3g read-write at a root-only path, the /run/media
   view a read-only bind, unlocked folders writable mounts on top (x-gvfs-hide), remembered in
   /var/lib/sb4edge/windows-unlocked. Pitfalls met: GIO judges `filesystem::readonly` by device number, so a plain
   bind mount of the same filesystem looks read-only to GNOME Files (refuses New Folder, then Nautilus crashes in its
@@ -388,7 +388,7 @@ implemented but not tested on hardware; **[open]** not solved.
   notification was up - the message tray disables unredirection). Fix: inhibit whenever the dock is on screen.
   Also: at 166 % the pointer at the bottom sits in the last physical pixel row, outside the dock's whole-pixel area
   (edge watch), and a resting touchpad finger jumps the pointer 15-50 px when it lifts (tolerance zone above the
-  dock). All in `overlay/gnome/sb4edge-dock-fix`, re-applied by an apt hook.
+  dock). All in `package/usr/lib/sb4edge/sb4edge-dock-fix`, re-applied by an apt hook.
 - **Fullscreen windows on the fractionally scaled panel jump when the top bar appears** [verified 2026-11-21]: direct
   scanout lets the display hardware do the 1.667x scaling, a few pixels off GNOME's own; the picture shifts when GNOME
   composites again (top bar/dock shown). Fix: no unredirection for fullscreen windows on fractionally scaled monitors

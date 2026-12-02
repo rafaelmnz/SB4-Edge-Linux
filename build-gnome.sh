@@ -5,7 +5,7 @@
 #   gnome-settings-daemon: automatic-brightness modes (around the slider +-25 %, or a fixed light curve)
 # Run inside sb4build:  docker run --rm -v "$PWD":/work sb4build bash /work/build-gnome.sh
 # Output: /work/out/gnome/*.deb (remaster.sh replaces the installed ones). On the installed system,
-# sb4edge-gnome-rebuild (overlay/gnome-rebuild) redoes this after every GNOME update from the archive.
+# sb4edge-gnome-rebuild (package/usr/lib/sb4edge/sb4edge-gnome-rebuild) redoes this after every GNOME update from the archive.
 set -e
 export DEBIAN_FRONTEND=noninteractive
 sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/*.sources

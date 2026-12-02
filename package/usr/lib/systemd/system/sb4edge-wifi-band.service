@@ -1,0 +1,13 @@
+[Unit]
+Description=sb4edge: choose the Wi-Fi band (2.4/5 GHz) by signal
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+ExecStart=/usr/lib/sb4edge/sb4edge-wifi-band
+Restart=on-failure
+RestartSec=10
+Nice=10
+
+[Install]
+WantedBy=multi-user.target
