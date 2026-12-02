@@ -79,7 +79,13 @@ rEFInd theme and EFI binaries (`refind/`), and the GNOME extension zips (unpacke
    `.deb` needs a full ISO build to test (the fingerprint files go into a different image layer, and several steps
    run right after a file is installed). The GNOME extensions are not in the package yet (unpacked by `remaster.sh`
    and the updater).
-4. **Switch over**: on this machine, remove the hand-installed files, install the package, check every unit and hook
-   runs, compare `dpkg -L` with the old file list.
+4. **Switch over** (done 2026-12-01 on the reference laptop): installed `sb4edge-tweaks` 0.20261201.1948. All 24
+   old hand-installed copies are gone (23 removed, the old USB-C build moved aside, then deleted); unit states are as
+   before (Windows mount/unlock stayed off); no failed units; 117 of 122 files identical to `package/`. The other
+   five are conffiles dpkg kept: three hold this machine's values (kept in system-tweaks), two only had older paths or
+   comments, and `/etc/dracut.conf.d/sb4edge-battery.conf` still named `/etc/modprobe.d/`, which the next initramfs
+   would have missed. `postinst` now adopts the packaged version when only moved paths or comments differ.
+   Still on the laptop by hand: the per-user copies in `~/.config/systemd/user` (`sb4edge-xwayland-scale`,
+   `sb4edge-camera-wireplumber`, which shadow the packaged units) and the per-user GNOME extension copy.
 5. **Guard**: `tools/drift-check.sh` compares installed files with the package and lists strays (`sb4edge-*` files
    no package owns). Run it after every change.
