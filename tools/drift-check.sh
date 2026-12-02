@@ -69,6 +69,21 @@ if [ "${inst#ii}" != "$inst" ]; then
 	done
 	[ $n -gt 0 ] || say "  ok     nothing in /etc or your home folder overrides a packaged file"
 
+	say "== Units the package enabled"
+	n=0
+	for kind in system user; do
+		R=/var/lib/systemd/deb-systemd-helper-enabled; [ $kind = user ] && R=/var/lib/systemd/deb-systemd-user-helper-enabled
+		for rec in "$R"/*.wants/sb4edge-*; do
+			[ -e "$rec" ] || continue
+			w=${rec#"$R"/}
+			if [ ! -e "/etc/systemd/$kind/$w" ]; then
+				bad "$kind unit ${w##*/} was enabled by the package, but /etc/systemd/$kind/$w is missing: sudo systemctl $([ $kind = user ] && echo '--global ')enable ${w##*/}"
+				n=$((n + 1))
+			fi
+		done
+	done
+	[ $n -gt 0 ] || say "  ok     every unit the package enabled is still enabled"
+
 	say "== dpkg leftovers"
 	n=0
 	for c in $(dpkg-query --control-show "$PKG" conffiles 2>/dev/null | awk '{print $1}'); do
