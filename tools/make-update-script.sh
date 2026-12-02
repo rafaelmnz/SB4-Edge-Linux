@@ -208,7 +208,11 @@ T=$(mktemp -d); extract TWEAKS "$T/sb4edge-tweaks.deb"; extract TWEAKSSTD "$T/sb
 new=$(dpkg-deb -f "$T/sb4edge-tweaks.deb" Version)
 # The fingerprint and camera part needs the rebuilt libfprint, which only the extended install has.
 debs="$T/sb4edge-tweaks.deb"
-dpkg-query -W -f='${Version}' libfprint-2-2 2>/dev/null | grep -q sb4edge && debs="$debs $T/sb4edge-tweaks-standard.deb"
+if dpkg-query -W -f='${Version}' libfprint-2-2 2>/dev/null | grep -q sb4edge; then
+	# with the rebuilt Fprint bindings it needs (sb4edge-fingerprint-import), not Ubuntu's
+	extract GIR "$T/gir1.2-fprint-2.0.deb"
+	debs="$debs $T/gir1.2-fprint-2.0.deb $T/sb4edge-tweaks-standard.deb"
+fi
 cur=$(dpkg-query -W -f='${db:Status-Abbrev} ${Version}' sb4edge-tweaks 2>/dev/null | awk '$1 == "ii" {print $2}' || true)
 if [ "$cur" = "$new" ]; then
 	echo "up to date: sb4edge-tweaks $new"
