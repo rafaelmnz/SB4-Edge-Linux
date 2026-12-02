@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds out/sb4edge-update.sh: a single script that brings an installed SB4-Edge-Linux release up to date with the
 # fixes made since that release, without reinstalling. The fixed files are embedded (gzip + base64) with their
-# SHA-256, so the script needs no network access (except to install missing packages for the Windows drive item). Build first: ./build.sh ssc usbc libfprint
+# SHA-256, so the script needs no network access (except to install missing packages for the Windows drive item). Build first: ./build.sh ssc usbc libfprint, then ./build-tweaks.sh
 #   tools/make-update-script.sh
 set -eu
 cd "$(dirname "$0")/.."
@@ -10,6 +10,8 @@ REV=$(git describe --always --dirty)
 LFP=$(ls out/libfprint/libfprint-2-2_*_arm64.deb)
 GIR=$(ls out/libfprint/gir1.2-fprint-2.0_*_arm64.deb)
 RES=$(ls out/resources/resources_*_arm64.deb)
+TW=$(ls out/sb4edge-tweaks_*_arm64.deb 2>/dev/null | tail -1)
+[ -n "$TW" ] || { echo "out/sb4edge-tweaks_*.deb missing: run ./build-tweaks.sh"; exit 1; }
 # Kernel modules are installed only next to the kernel package they were built for: KREL/KVER is the kernel this
 # script can install (from its .debs placed next to it); OKREL/OKVER is the kernel of release v2026.11.16, whose
 # module builds are kept in out/modules-$OKREL/ (from that release's update script).
@@ -122,6 +124,12 @@ cat <<EOF
 # 36. For Linux 7.4-rc5, place linux-image-${KREL}_${KVER}_arm64.deb and linux-headers-${KREL}_${KVER}_arm64.deb
 #     next to this script. It installs the kernel and its matching battery, keyboard, USB-C and NPU drivers.
 #     Earlier installed kernels remain available in GRUB's Advanced options.
+# 2026-12-01:
+# 37. The system tweaks (scripts, services, udev rules, boot, sound and sensor settings) now come as one package,
+#     sb4edge-tweaks, instead of files placed one by one: "dpkg -L sb4edge-tweaks" lists them and apt keeps them
+#     updated. Scripts move from /usr/libexec to /usr/lib/sb4edge and services from /etc/systemd/system to
+#     /usr/lib/systemd/system. Old copies are removed, or moved to /var/lib/sb4edge/legacy/ if you had changed them.
+#     Your settings in /etc (e.g. /etc/default/sb4edge-wifi) are kept.
 set -eu
 KREL=$KREL
 KVER=$KVER
@@ -129,22 +137,7 @@ OKREL=$OKREL
 OKVER=$OKVER
 EOF
 emb IIO out/ssc/root/usr/libexec/iio-sensor-proxy
-emb FPI package/usr/sbin/sb4edge-fingerprint-import
-emb PLYC package/etc/plymouth/plymouthd.conf
-emb SLIM package/etc/dracut.conf.d/sb4edge-slim.conf
-emb WSE package/usr/lib/sb4edge/sb4edge-wait-shell-exit
-emb PAS package/etc/systemd/system/plymouth-reboot.service.d/sb4edge-after-shell.conf
-emb SST package/etc/systemd/user/org.gnome.Shell@.service.d/sb4edge-stop-timeout.conf
-emb QRTR package/etc/dracut.conf.d/sb4edge-qrtr.conf
-emb HOSTO package/etc/dracut.conf.d/sb4edge-hostonly.conf
-emb RESCUE package/etc/grub.d/42_sb4edge_rescue
-emb FPSVC package/usr/lib/systemd/system/sb4edge-fingerprint-import.service
-emb FPDEF package/etc/default/sb4edge-fingerprint
-emb EDID package/usr/lib/sb4edge/make-g9-edid.py
-emb FAN package/usr/libexec/sb4edge-fan
-emb USBC out/sb4edge-usbc
-emb KBD package/usr/libexec/sb4edge-kbd-ambient
-emb BKL package/usr/libexec/sb4edge-backlight
+emb TWEAKS "$TW"
 emb LFP "$LFP"
 emb GIR "$GIR"
 emb RES "$RES"
@@ -152,43 +145,16 @@ emb NPU out/sb4_cdsp_stats.ko
 emb NPU3 "$OMOD/sb4_cdsp_stats.ko"
 emb IRIS3 "$OMOD/qcom-iris.ko"
 emb ATH3 "$OMOD/ath12k.ko"
-emb WCC package/usr/lib/sb4edge/sb4edge-wifi-country
-emb WCR package/usr/lib/udev/rules.d/80-sb4edge-wifi-country.rules
-emb WCD package/etc/dracut.conf.d/sb4edge-wifi-country.conf
-emb WCF package/etc/default/sb4edge-wifi
-emb SLEEPSTATS package/usr/lib/systemd/system-sleep/sb4edge-sleep-stats
-emb WCS package/usr/lib/systemd/system-sleep/sb4edge-wifi-country
-emb WPS package/etc/NetworkManager/conf.d/zz-sb4edge-wifi-powersave.conf
-emb WMAC package/etc/NetworkManager/conf.d/zz-sb4edge-wifi-mac.conf
 emb SGBAT out/samsung_galaxybook_battery.ko
 emb SGBAT3 "$OMOD/samsung_galaxybook_battery.ko"
 emb SGKBD out/samsung_galaxybook_kbd.ko
 emb GB4E out/gb4e_typec.ko
 emb LIDP patches/gnome-control-center/sb4edge-lid-close.patch
-emb GKERN package/etc/default/grub.d/zz-sb4edge-kernel.cfg
-emb GREFI package/etc/default/grub.d/zz-sb4edge-refind.cfg
-emb DOCK package/usr/lib/sb4edge/sb4edge-dock-fix
-emb DOCKH package/etc/apt/apt.conf.d/99-sb4edge-dock-fix
-emb PERS package/usr/lib/sb4edge/sb4edge-gnome-persist
-emb PERSS package/usr/lib/systemd/system/sb4edge-gnome-persist.service
-emb PERSH package/etc/apt/apt.conf.d/99-sb4edge-gnome-persist
-emb EXTO package/usr/share/glib-2.0/schemas/90-sb4edge-extensions.gschema.override
 i=0; EXTS=
 for z in overlay/gnome/extensions/*.zip; do
 	i=$((i + 1)); emb "EXT$i" "$z"; EXTS="$EXTS EXT$i:$(basename "$z" .zip)"
 done
 echo "EXTS='$EXTS'"
-emb FPID package/usr/lib/sb4edge/sb4edge-fp-identify
-emb FPTOK package/usr/lib/sb4edge/sb4edge-fp-token
-emb FPOVL package/usr/lib/sb4edge/sb4edge-gdm-fp-overlay
-emb FPDBC package/usr/share/dbus-1/system.d/org.sb4edge.FingerprintIdentify.conf
-emb FPDBS package/usr/share/dbus-1/system-services/org.sb4edge.FingerprintIdentify.service
-emb FPUNIT package/usr/lib/systemd/system/sb4edge-fp-identify.service
-emb FPGDM package/usr/lib/systemd/user/org.gnome.Shell@gdm.service.d/sb4edge-fp.conf
-emb WINM package/usr/lib/sb4edge/sb4edge-windows-mount
-emb WINS package/etc/systemd/system/sb4edge-windows-mount.service
-emb WINP package/usr/share/polkit-1/actions/org.sb4edge.windows-write.policy
-emb WINN package/usr/share/nautilus-python/extensions/sb4edge-unlock-folder.py
 cat <<'EOF'
 
 [ "$(id -u)" = 0 ] || { echo "run it with sudo: sudo sh $0"; exit 1; }
@@ -218,34 +184,55 @@ put() { # put VAR target mode
 	return 0
 }
 
-restart_iio=0 restart_fan=0 restart_bkl=0 reload=0
+restart_iio=0 reload=0
 put IIO /usr/lib/sb4edge/ssc/iio-sensor-proxy 755 && restart_iio=1
-put FPI /usr/sbin/sb4edge-fingerprint-import 755 || true
-put FPSVC /usr/lib/systemd/system/sb4edge-fingerprint-import.service 644 && reload=1
-put EDID /usr/lib/sb4edge/make-g9-edid.py 644 || true
-put FAN /usr/libexec/sb4edge-fan 755 && restart_fan=1
-put USBC /usr/libexec/sb4edge-usbc 755 || true
-put KBD /usr/libexec/sb4edge-kbd-ambient 755 || true
-put BKL /usr/libexec/sb4edge-backlight 755 && restart_bkl=1
 
-# The setting for the fingerprint import: added with the default (touch to import), never overwritten.
-if [ ! -e /etc/default/sb4edge-fingerprint ]; then
-	extract FPDEF /etc/default/sb4edge-fingerprint; chmod 644 /etc/default/sb4edge-fingerprint
-	echo "added: /etc/default/sb4edge-fingerprint (AUTO_IMPORT=no: touch the sensor to import a Windows Hello print)"
-	changed=1
+# System tweaks: everything in the project's package/ tree as one package, sb4edge-tweaks. It replaces the files
+# earlier versions of this script installed one by one; its install script removes those old copies (changed ones
+# go to /var/lib/sb4edge/legacy/). Settings you changed in /etc are kept (--force-confold).
+# The package brings the host-only initramfs: keep the generic one as <initrd>.full for the GRUB rescue entry first.
+if [ ! -f /etc/dracut.conf.d/sb4edge-hostonly.conf ] && [ -d /sys/firmware/devicetree/base ]; then
+	for i in /boot/initrd.img-*; do
+		case $i in *.full|*.pre-*|*.old) continue;; esac
+		[ -L "$i" ] || [ -f "$i.full" ] || cp -a "$i" "$i.full"
+	done
+fi
+# Left by earlier versions: the splash-wait initramfs module (it only waited its full timeout) and the first Wi-Fi
+# power-save file (read before Ubuntu's, so it had no effect).
+rm -f /etc/dracut.conf.d/sb4edge-splash-wait.conf /etc/NetworkManager/conf.d/99-sb4edge-wifi-powersave.conf
+rm -rf /usr/lib/dracut/modules.d/95sb4edge-splash-wait
+sums() { for f in "$@"; do [ -e "$f" ] && sha256sum "$f"; done 2>/dev/null | sha256sum | cut -d' ' -f1; }
+initrd_in() { sums /etc/dracut.conf.d/sb4edge-* /etc/modprobe.d/sb4edge-* /usr/lib/modprobe.d/sb4edge-* \
+	/etc/modules-load.d/sb4edge.conf /usr/lib/modules-load.d/sb4edge.conf /etc/plymouth/plymouthd.conf; }
+grub_in() { sums /etc/default/grub.d/*sb4edge* /etc/grub.d/42_sb4edge_rescue; }
+i0=$(initrd_in) g0=$(grub_in)
+T=$(mktemp -d); extract TWEAKS "$T/sb4edge-tweaks.deb"
+new=$(dpkg-deb -f "$T/sb4edge-tweaks.deb" Version)
+cur=$(dpkg-query -W -f='${db:Status-Abbrev} ${Version}' sb4edge-tweaks 2>/dev/null | awk '$1 == "ii" {print $2}' || true)
+if [ "$cur" = "$new" ]; then
+	echo "up to date: sb4edge-tweaks $new"
 else
-	echo "kept: /etc/default/sb4edge-fingerprint ($(grep -E '^AUTO_IMPORT=' /etc/default/sb4edge-fingerprint || echo 'no AUTO_IMPORT line'))"
+	if DEBIAN_FRONTEND=noninteractive apt-get install -y -o Dpkg::Options::=--force-confold "$T/sb4edge-tweaks.deb"; then
+		echo "installed: sb4edge-tweaks $new"
+	elif dpkg -i --force-confold "$T/sb4edge-tweaks.deb"; then
+		echo "installed: sb4edge-tweaks $new (without its suggested extras: connect to the internet and run this again)"
+	else
+		echo "sb4edge-tweaks could not be installed: connect to the internet, then run: sudo apt-get -f install"
+	fi
+	changed=1
+	if command -v nmcli >/dev/null; then
+		nmcli general reload conf 2>/dev/null || true
+		for d in $(ls /sys/class/net 2>/dev/null); do [ -d /sys/class/net/$d/wireless ] && iw dev "$d" set power_save off 2>/dev/null || true; done
+	fi
+	# On a first install the package leaves the boot files as they were; rebuild here if they changed.
+	if [ -z "$cur" ] && [ "$(grub_in)" != "$g0" ] && command -v update-grub >/dev/null; then
+		update-grub >/dev/null 2>&1 && echo "  boot menu updated" || echo "  update-grub failed: run sudo update-grub"
+	fi
+	if [ -z "$cur" ] && [ "$(initrd_in)" != "$i0" ] && command -v update-initramfs >/dev/null; then
+		update-initramfs -u -k all >/dev/null 2>&1 && echo "  initramfs rebuilt (next boot)"
+	fi
 fi
-
-D=/etc/systemd/system/iio-sensor-proxy.service.d/sb4edge.conf
-if [ -f "$D" ] && ! grep -q '^Restart=on-failure' "$D"; then
-	backup "$D"
-	printf '%s\n' '# If it ever dies, bring automatic brightness back instead of waiting for a reboot.' \
-		'Restart=on-failure' 'RestartSec=5' >> "$D"
-	echo "updated: $D (restart on failure)"; changed=1; restart_iio=1 reload=1
-elif [ -f "$D" ]; then
-	echo "up to date: $D"
-fi
+rm -rf "$T"
 
 # Fingerprint library (SB4-Edge build only; it stays held and pinned as before).
 cur=$(dpkg-query -W -f='${Version}' libfprint-2-2 2>/dev/null || true)
@@ -398,27 +385,6 @@ elif put ATH3 "/usr/lib/modules/$OKREL/updates/ath12k.ko" 644; then
 	echo "  the Wi-Fi fix takes effect at the next boot"
 fi
 
-# Wi-Fi country at start (the chip skips its 11d scan); COUNTRY is the user's choice, kept if already set.
-put WCC /usr/lib/sb4edge/sb4edge-wifi-country 755 || true
-put WCR /usr/lib/udev/rules.d/80-sb4edge-wifi-country.rules 644 && { udevadm control --reload 2>/dev/null || true; } || true
-[ -f /etc/default/sb4edge-wifi ] || { extract WCF /etc/default/sb4edge-wifi; chmod 644 /etc/default/sb4edge-wifi
-	echo "added: /etc/default/sb4edge-wifi (set COUNTRY=<your country code> for a faster first Wi-Fi connection)"; }
-put WCD /etc/dracut.conf.d/sb4edge-wifi-country.conf 644 && plyc=1 || true
-put SLEEPSTATS /usr/lib/systemd/system-sleep/sb4edge-sleep-stats 755 || true
-put WCS /usr/lib/systemd/system-sleep/sb4edge-wifi-country 755 || true
-# Wi-Fi power save off: our file must sort after Ubuntu's default-wifi-powersave-on.conf.
-wps=0
-put WPS /etc/NetworkManager/conf.d/zz-sb4edge-wifi-powersave.conf 644 && wps=1 || true
-O=/etc/NetworkManager/conf.d/99-sb4edge-wifi-powersave.conf
-[ -f "$O" ] && { backup "$O"; rm -f "$O"; echo "removed: $O (replaced by zz-sb4edge-wifi-powersave.conf)"; changed=1; wps=1; }
-# Stable Wi-Fi address (kept if the user already has the file, e.g. with a pinned address).
-[ -f /etc/NetworkManager/conf.d/zz-sb4edge-wifi-mac.conf ] || { extract WMAC /etc/NetworkManager/conf.d/zz-sb4edge-wifi-mac.conf
-	chmod 644 /etc/NetworkManager/conf.d/zz-sb4edge-wifi-mac.conf; echo "added: /etc/NetworkManager/conf.d/zz-sb4edge-wifi-mac.conf"; changed=1; wps=1; }
-if [ $wps = 1 ] && command -v nmcli >/dev/null; then
-	nmcli general reload conf 2>/dev/null || true
-	for d in $(ls /sys/class/net 2>/dev/null); do [ -d /sys/class/net/$d/wireless ] && iw dev "$d" set power_save off 2>/dev/null || true; done
-fi
-
 # Battery driver with consistent EC reads (same kernel check; reloading it would drop the keyboard backlight driver
 # too, so it takes effect at the next boot).
 if [ "$kv" != "$KVER" ] && [ "$okv" != "$OKVER" ]; then
@@ -451,16 +417,7 @@ if put LIDP /usr/share/sb4edge/patches/gnome-control-center/sb4edge-lid-close.pa
 	fi
 fi
 
-# Silent boot: the sb4edge kernel as GRUB's top-level entry, no console cursor.
-grub=0
-put GKERN /etc/default/grub.d/zz-sb4edge-kernel.cfg 644 && grub=1
-put GREFI /etc/default/grub.d/zz-sb4edge-refind.cfg 644 && grub=1
-if [ $grub = 1 ] && command -v update-grub >/dev/null; then
-	update-grub >/dev/null 2>&1 && echo "boot menu updated (silent boot from the next start)" || echo "update-grub failed: run sudo update-grub"
-fi
-
 # GNOME extensions, system-wide (a copy in ~/.local/share/gnome-shell/extensions still takes precedence).
-schemas=0
 # Replaced by sb4edge-tweaks-xr@sb4edge (2026-11-22): removed where this script installed them.
 for uuid in no-screenshot-box-xr@sb4edge tesseract-ocr-xr@sb4edge sb4edge-overview-close@sb4edge rustdesk-window@sb4edge; do
 	X=/usr/share/gnome-shell/extensions/$uuid M=/var/lib/sb4edge/extensions/$uuid.sha256
@@ -484,96 +441,10 @@ for e in $EXTS; do
 	mkdir -p "$(dirname "$M")"; echo "$sha" > "$M"
 	echo "updated: extension $uuid"; changed=1
 done
-put EXTO /usr/share/glib-2.0/schemas/90-sb4edge-extensions.gschema.override 644 && schemas=1
-if [ $schemas = 1 ]; then
-	glib-compile-schemas /usr/share/glib-2.0/schemas && echo "  extensions are on by default from the next login (unless you set your own list)"
-	echo "  own list of extensions? Turn on \"Book 4 Edge Tweaks\" in Extensions: it replaces the four sb4edge screenshot,"
-	echo "  OCR, overview and RustDesk extensions (their earlier settings are not carried over)"
-fi
-
-# Ubuntu Dock and AppIndicators patches (re-applied after their package updates by the apt hook).
-put DOCK /usr/lib/sb4edge/sb4edge-dock-fix 755 || true
-put DOCKH /etc/apt/apt.conf.d/99-sb4edge-dock-fix 644 || true
-
-# Fingerprint login straight from the login screen's user list.
-fp=0
-put FPID /usr/lib/sb4edge/sb4edge-fp-identify 755 && fp=1
-put FPTOK /usr/lib/sb4edge/sb4edge-fp-token 755 || true
-put FPOVL /usr/lib/sb4edge/sb4edge-gdm-fp-overlay 755 || true
-put FPDBC /usr/share/dbus-1/system.d/org.sb4edge.FingerprintIdentify.conf 644 && fp=1
-put FPDBS /usr/share/dbus-1/system-services/org.sb4edge.FingerprintIdentify.service 644 && fp=1
-put FPUNIT /usr/lib/systemd/system/sb4edge-fp-identify.service 644 && reload=1
-put FPGDM "/usr/lib/systemd/user/org.gnome.Shell@gdm.service.d/sb4edge-fp.conf" 644 || true
-if [ $fp = 1 ]; then
-	systemctl reload dbus 2>/dev/null || busctl call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig >/dev/null 2>&1 || true
-	systemctl try-restart sb4edge-fp-identify 2>/dev/null || true
-fi
-
-# Keeps all of this in place after upgrades; its first run applies the dock patches, builds the login screen
-# overlay and adds the PAM lines (gdm-password / gdm-fingerprint).
-put PERS /usr/lib/sb4edge/sb4edge-gnome-persist 755 || true
-put PERSS /usr/lib/systemd/system/sb4edge-gnome-persist.service 644 && reload=1
-put PERSH /etc/apt/apt.conf.d/99-sb4edge-gnome-persist 644 || true
+# Keeps the GNOME fixes in place after upgrades (installed by sb4edge-tweaks); its first run applies the dock
+# patches, builds the login screen overlay and adds the PAM lines (gdm-password / gdm-fingerprint).
 rm -f /etc/apt/apt.conf.d/99-sb4edge-gdm-fp
-systemctl daemon-reload 2>/dev/null || true
-systemctl enable sb4edge-gnome-persist.service >/dev/null 2>&1 || true
-/usr/lib/sb4edge/sb4edge-gnome-persist | sed 's/^/  /'
-
-# Windows drive read-only with Unlock / Lock folder in GNOME Files (needs bindfs, zenity, python3-nautilus, ntfs-3g).
-need=
-for p in python3-nautilus bindfs zenity ntfs-3g; do
-	dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q 'ok installed' || need="$need $p"
-done
-[ -z "$need" ] || DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $need >/dev/null 2>&1 || true
-missing=
-for p in $need; do dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q 'ok installed' || missing="$missing $p"; done
-if [ -n "$missing" ]; then
-	echo "skipped: Windows drive Unlock/Lock folder (needs:$missing; connect to the internet and run this script again)"
-else
-	put WINM /usr/lib/sb4edge/sb4edge-windows-mount 755 || true
-	put WINS /etc/systemd/system/sb4edge-windows-mount.service 644 && reload=1
-	put WINP /usr/share/polkit-1/actions/org.sb4edge.windows-write.policy 644 || true
-	put WINN /usr/share/nautilus-python/extensions/sb4edge-unlock-folder.py 644 || true
-	systemctl daemon-reload 2>/dev/null || true
-	if systemctl enable sb4edge-windows-mount.service >/dev/null 2>&1; then
-		grep -qs '^ENABLED=no' /etc/default/sb4edge-windows-mount && echo "  Windows drive: kept writable (ENABLED=no)" ||
-			echo "  Windows drive: read-only from the next boot; right-click a folder in Files -> Unlock folder to write there"
-	fi
-fi
-
-# Shutdown splash: start it only after GNOME Shell let go of the screen.
-put WSE /usr/lib/sb4edge/sb4edge-wait-shell-exit 755 || true
-put SST /etc/systemd/user/org.gnome.Shell@.service.d/sb4edge-stop-timeout.conf 644 || true
-for u in plymouth-reboot plymouth-poweroff plymouth-halt; do
-	put PAS /etc/systemd/system/$u.service.d/sb4edge-after-shell.conf 644 && reload=1 || true
-done
-
-# Boot splash: no splash on simpledrm (the logo showed twice when msm took over).
-P=/etc/plymouth/plymouthd.conf
-if ! grep -qs '^UseSimpledrm=0' "$P"; then
-	backup "$P"; mkdir -p /etc/plymouth; extract PLYC "$P"; chmod 644 "$P"
-	echo "updated: $P (Ubuntu logo shows once at boot)"; changed=1
-	plyc=1
-fi
-# Initramfs: only this laptop's DSP firmware (the boot loader reads the whole image before the kernel starts).
-put SLIM /etc/dracut.conf.d/sb4edge-slim.conf 644 && plyc=1 || true
-# (an earlier build held the initramfs for the splash; it only waited its full timeout: removed)
-if [ -f /etc/dracut.conf.d/sb4edge-splash-wait.conf ]; then
-	rm -f /etc/dracut.conf.d/sb4edge-splash-wait.conf; rm -rf /usr/lib/dracut/modules.d/95sb4edge-splash-wait; plyc=1
-fi
-put QRTR /etc/dracut.conf.d/sb4edge-qrtr.conf 644 && plyc=1 || true
-# Host-only initramfs (this laptop's drivers only); the generic one is kept as <initrd>.full for a GRUB rescue entry.
-if [ ! -f /etc/dracut.conf.d/sb4edge-hostonly.conf ] && [ -d /sys/firmware/devicetree/base ]; then
-	for i in /boot/initrd.img-*; do
-		case $i in *.full|*.pre-*|*.old) continue;; esac
-		[ -L "$i" ] || [ -f "$i.full" ] || cp -a "$i" "$i.full"
-	done
-	put HOSTO /etc/dracut.conf.d/sb4edge-hostonly.conf 644 && plyc=1 || true
-fi
-put RESCUE /etc/grub.d/42_sb4edge_rescue 755 && { command -v update-grub >/dev/null && update-grub >/dev/null 2>&1 || true; } || true
-if [ "${plyc:-0}" = 1 ] && command -v update-initramfs >/dev/null; then
-	update-initramfs -u >/dev/null 2>&1 && echo "  initramfs rebuilt (next boot)"
-fi
+[ ! -x /usr/lib/sb4edge/sb4edge-gnome-persist ] || /usr/lib/sb4edge/sb4edge-gnome-persist | sed 's/^/  /'
 
 # Sound: drop alsa-base's OSS-emulation preload lines, which fail at every boot in the initramfs.
 A=/etc/modprobe.d/alsa-base.conf
@@ -584,17 +455,16 @@ if grep -qsE '^install snd(-pcm|-mixer|-seq|-rawmidi)? /sbin/modprobe --ignore-i
 	if command -v update-initramfs >/dev/null; then update-initramfs -u >/dev/null 2>&1 && echo "  initramfs rebuilt (next boot)"; fi
 fi
 
+# Initramfs for modules placed above that load from it (Wi-Fi driver).
+if [ "${plyc:-0}" = 1 ] && command -v update-initramfs >/dev/null; then
+	update-initramfs -u >/dev/null 2>&1 && echo "  initramfs rebuilt (next boot)"
+fi
+
 if command -v systemctl >/dev/null; then
 	[ $reload = 0 ] && [ $restart_iio = 0 ] || systemctl daemon-reload 2>/dev/null || true
 	if [ $restart_iio = 1 ] && { systemctl is-enabled --quiet iio-sensor-proxy 2>/dev/null || systemctl is-active --quiet iio-sensor-proxy; }; then
 		systemctl restart iio-sensor-proxy && echo "sensor service restarted: $(systemctl is-active iio-sensor-proxy)"
 		echo "log out and back in once so GNOME picks up the light sensor again (automatic brightness)"
-	fi
-	if [ $restart_fan = 1 ] && systemctl is-active --quiet sb4edge-fan; then
-		systemctl restart sb4edge-fan && echo "fan control restarted: $(systemctl is-active sb4edge-fan)"
-	fi
-	if [ $restart_bkl = 1 ] && systemctl is-active --quiet sb4edge-backlight; then
-		systemctl restart sb4edge-backlight && echo "backlight memory restarted: $(systemctl is-active sb4edge-backlight)"
 	fi
 fi
 

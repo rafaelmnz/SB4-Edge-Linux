@@ -224,7 +224,7 @@ implemented but not tested on hardware; **[open]** not solved.
 
 - Wi-Fi WCN7850 (17cb:1107, board-id 255): linux-firmware lacks the board entry; reuse the shared board-id 255
   data in a board-2.bin entry (`ath12k-board2-add.py`). Samsung's Windows bdwlan.elf crashes the firmware.
-- Bluetooth: needs a stable public address set at boot (`package/usr/libexec/sb4edge-bt-addr`, mgmt socket).
+- Bluetooth: needs a stable public address set at boot (`package/usr/lib/sb4edge/sb4edge-bt-addr`, mgmt socket).
 
 ## Ambient light sensor
 
@@ -331,7 +331,7 @@ implemented but not tested on hardware; **[open]** not solved.
   checks until the clock is stepped, and early logs carry wrong dates.
 - Ubuntu 27.04 has no arm64 desktop ISO yet: the image is Ubuntu 26.10's ISO with every squashfs layer
   dist-upgraded to 27.04 (ports.ubuntu.com) in `remaster.sh`.
-- Boot splash: plymouth must not use simpledrm (`UseSimpledrm=0` in /etc/plymouth/plymouthd.conf). Otherwise the
+- Boot splash: plymouth must not use simpledrm (`UseSimpledrm=0` in /usr/share/sb4edge/plymouthd.conf). Otherwise the
   logo shows on the firmware framebuffer, the screen blanks when msm takes over, and the logo shows a second time.
   The setting is read from the initramfs, so run update-initramfs after changing it.
 - Kernel crash logs: makedumpfile rejects this kernel ("VA Bits 52 not supported"), so kdump saved nothing.

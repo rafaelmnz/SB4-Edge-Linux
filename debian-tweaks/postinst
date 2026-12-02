@@ -1,0 +1,105 @@
+#!/bin/sh
+# sb4edge-tweaks postinst
+set -e
+case "$1" in configure|abort-upgrade|abort-deconfigure|abort-remove) ;; *) exit 0 ;; esac
+
+D=/usr/share/sb4edge/tweaks
+STATE=/var/lib/sb4edge/tweaks
+mkdir -p "$STATE"
+first=; [ -z "$2" ] && first=1
+running=; [ -d /run/systemd/system ] && running=1
+say() { echo "sb4edge-tweaks: $*"; }
+sum() { for f in "$@"; do [ -e "$f" ] && sha256sum "$f"; done 2>/dev/null | sha256sum | cut -d' ' -f1; }
+
+# 1. Copies installed by hand at older locations (before this package): remove them when they match the packaged
+#    file after the path changes, otherwise move them aside so nothing is lost.
+norm() { sed -e 's#/usr/libexec/sb4edge-#/usr/lib/sb4edge/sb4edge-#g' -e 's#\.\./sb4edge-#/usr/lib/systemd/system/sb4edge-#g' "$1"; }
+# Text files that differ only in comments count as the same (older copies often have older comments).
+code() { norm "$1" | grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$'; }
+same() { cmp -s "$1" "$2" || norm "$1" | cmp -s - "$2" ||
+	{ grep -Iq . "$1" && grep -Iq . "$2" && [ "$(code "$1")" = "$(code "$2")" ]; }; }
+grep -v '^#' "$D/legacy-paths" | while IFS='	' read -r old new; do
+	[ -n "$old" ] || continue
+	if [ -L "$old" ]; then rm -f "$old"; say "removed old link $old"; continue; fi
+	[ -f "$old" ] || continue
+	dpkg-query -S "$old" >/dev/null 2>&1 && continue    # another package owns it
+	if [ -f "$new" ] && same "$old" "$new"; then
+		rm -f "$old"; say "removed old copy $old (now $new)"
+	else
+		L=/var/lib/sb4edge/legacy/$(date +%Y%m%d)
+		mkdir -p "$L$(dirname "$old")"; mv "$old" "$L$old"
+		say "moved aside $old -> $L$old (it differs from the packaged $new; check it, then delete it)"
+	fi
+done
+# Enable links left pointing at a removed unit file.
+for l in /etc/systemd/system/*.wants/sb4edge-* /etc/systemd/user/*.wants/sb4edge-*; do
+	[ -L "$l" ] && [ ! -e "$l" ] && { rm -f "$l"; say "removed broken link $l"; }
+done
+
+# 2. Units: enabled on first install, like debhelper does; a unit you turned off stays off.
+grep -v '^#' "$D/units" | while read -r kind u; do
+	[ -n "$u" ] || continue
+	opt=; [ "$kind" = user ] && opt=--user
+	if grep -qx "$kind $u" "$STATE/disabled-before" 2>/dev/null; then
+		deb-systemd-helper $opt update-state "$u" >/dev/null || true
+		say "left $u off (it was off before)"; continue
+	fi
+	deb-systemd-helper $opt unmask "$u" >/dev/null || true
+	if deb-systemd-helper $opt --quiet was-enabled "$u"; then
+		deb-systemd-helper $opt enable "$u" >/dev/null || true
+	else
+		deb-systemd-helper $opt update-state "$u" >/dev/null || true
+	fi
+done
+rm -f "$STATE/disabled-before"
+if [ -n "$first" ]; then
+	# The ADSP's protection-domain mapper is replaced by the kernel's; the read-only hexagonrpcd crashes the sensors
+	# domain (see remaster.sh).
+	for u in pd-mapper hexagonrpcd; do
+		[ -e "/etc/systemd/system/$u.service" ] || ln -s /dev/null "/etc/systemd/system/$u.service"
+	done
+fi
+
+# 3. Settings that belong to other packages or to this machine.
+P=/etc/plymouth/plymouthd.conf
+if [ -f /usr/share/sb4edge/plymouthd.conf ] && ! grep -qs '^UseSimpledrm=0' "$P"; then
+	if [ -f "$P" ]; then L=/var/lib/sb4edge/legacy/$(date +%Y%m%d); mkdir -p "$L/etc/plymouth"; cp -a "$P" "$L$P"; fi
+	cp /usr/share/sb4edge/plymouthd.conf "$P"; say "set UseSimpledrm=0 in $P"
+fi
+W=/etc/tmpfiles.d/sb4edge-windows-media.conf
+user=$(sed -n 's/^USER_NAME=//p' /etc/default/sb4edge-windows-mount 2>/dev/null | tr -d '"' | head -1)
+if [ -n "$user" ] && [ ! -e "$W" ] && getent passwd "$user" >/dev/null; then
+	sed "s/@USER@/$user/g" /usr/share/sb4edge/templates/sb4edge-windows-media.conf > "$W"
+	say "added $W for $user"
+fi
+
+# 4. Reload what reads the new files.
+if [ -n "$running" ]; then
+	systemctl daemon-reload || true
+	udevadm control --reload-rules 2>/dev/null || true
+	systemd-tmpfiles --create sb4edge-sensors.conf 2>/dev/null || true
+	[ ! -e "$W" ] || systemd-tmpfiles --create "$W" 2>/dev/null || true
+	dbus-send --system --type=method_call --dest=org.freedesktop.DBus / org.freedesktop.DBus.ReloadConfig >/dev/null 2>&1 || true
+	# Restarted only if already running. Not the sensors, Fluence or USB-C services: restarting the ADSP side can
+	# reset the laptop, and USB-C power changes wait for the next boot.
+	for u in sb4edge-fan sb4edge-backlight sb4edge-hdmi-sleep-guard sb4edge-wifi-band sb4edge-fnkeys; do
+		deb-systemd-invoke try-restart "$u.service" >/dev/null 2>&1 || true
+	done
+fi
+glib-compile-schemas /usr/share/glib-2.0/schemas 2>/dev/null || true
+command -v pam-auth-update >/dev/null && pam-auth-update --package || true
+
+# 5. Boot: GRUB menu and initramfs when their inputs changed (first install: only remember them; the files were
+#    already in place before the package).
+g=$(sum /etc/default/grub.d/*sb4edge* /etc/grub.d/42_sb4edge_rescue)
+i=$(sum /etc/dracut.conf.d/sb4edge-* /usr/lib/modprobe.d/sb4edge-* /usr/lib/modules-load.d/sb4edge.conf "$P")
+if [ -z "$first" ] && [ "$g" != "$(cat "$STATE/grub.sum" 2>/dev/null)" ] && command -v update-grub >/dev/null; then
+	say "boot menu inputs changed: running update-grub"; update-grub >/dev/null 2>&1 || say "update-grub failed"
+fi
+if [ -z "$first" ] && [ "$i" != "$(cat "$STATE/initramfs.sum" 2>/dev/null)" ]; then
+	say "initramfs inputs changed: rebuilding the initramfs (about a minute)"
+	if command -v dracut >/dev/null; then dracut --force --regenerate-all >/dev/null 2>&1 || say "dracut failed"
+	else update-initramfs -u -k all >/dev/null 2>&1 || say "update-initramfs failed"; fi
+fi
+echo "$g" > "$STATE/grub.sum"; echo "$i" > "$STATE/initramfs.sum"
+exit 0

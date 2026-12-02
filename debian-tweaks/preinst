@@ -1,0 +1,18 @@
+#!/bin/sh
+# sb4edge-tweaks preinst: before the first install, remember which of our units were installed by hand and turned
+# off, so postinst does not turn them back on.
+set -e
+STATE=/var/lib/sb4edge/tweaks
+if [ "$1" = install ] && [ -z "$2" ] && [ -d /run/systemd/system ]; then
+	mkdir -p "$STATE"
+	: > "$STATE/disabled-before"
+	for u in sb4edge-backlight sb4edge-bt-addr sb4edge-fan sb4edge-fingerprint-import sb4edge-fluence sb4edge-fnkeys \
+	         sb4edge-gnome-persist sb4edge-hdmi-sleep-guard sb4edge-refind sb4edge-sensors sb4edge-usbc \
+	         sb4edge-wifi-band sb4edge-windows-mount sb4edge-windows-unlock; do
+		[ "$(systemctl is-enabled "$u.service" 2>/dev/null || true)" = disabled ] && echo "system $u.service" >> "$STATE/disabled-before"
+	done
+	for u in sb4edge-camera-wireplumber sb4edge-fluence-source sb4edge-kbd-ambient sb4edge-xwayland-scale; do
+		[ "$(systemctl --global is-enabled "$u.service" 2>/dev/null || true)" = disabled ] && echo "user $u.service" >> "$STATE/disabled-before"
+	done
+fi
+exit 0
