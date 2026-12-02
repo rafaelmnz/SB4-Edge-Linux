@@ -1176,3 +1176,27 @@ in each user's gtk.css and /etc/skel,
   reference laptop it had been a per-user copy in `~/.local/share/gnome-shell/extensions`, which overrides a system
   one; removed after the package install. Its user settings in dconf are unchanged.
 
+## 2026-12-02 Closed-lid drain: what does not block deep sleep
+
+- Overnight closed-lid sleep (06:45-08:31) went 95 % -> 86 %: 2.53 W on average, 5.1 %/h. AOSD, CXSD and DDR stayed at
+  0, as on 2026-12-01. Short s2idle rounds then tested one suspect at a time (`echo freeze > /sys/power/state`, the
+  qcom_stats counters read before and after, woken by hand because the PMIC RTC has no alarm). None reached deep sleep:
+  - Wi-Fi PCI device removed (and rescanned after), Bluetooth rfkill-blocked, and both together.
+  - USB autosuspend on (usbcore autosuspend 2 s, every device and root hub on `auto`).
+  - No audio stream open (no PCM open; the Fluence filter idle).
+  - One boot without `clk_ignore_unused pd_ignore_unused` (temporary GRUB entry in `/boot/grub/custom.cfg`, picked
+    with `grub-reboot`). The first try oopsed in `dwc3_qcom_suspend`: xhci-hcd.4 (a400000.usb) had failed to probe
+    (-110) and its glue still ran suspend. With a400000.usb unbound first, it slept and still reached nothing.
+  - One boot with the light-sensor services masked, one with those and `sb4edge-fluence` masked (no adsprpcd at all).
+  - One boot with the ADSP and CDSP never started: `module_blacklist=qcom_q6v5_pas` (`modprobe.blacklist=` is not
+    enough, the module loads from the initramfs).
+- Linux does its part: during a sleep `power-domain-system` (domain-sleep-0) logs one more entry and no rejection in
+  `/sys/kernel/debug/pm_genpd`. The refusal comes from RPMh: some vote stays up. Candidates for the next step (kernel
+  work on the build host): votes drivers keep across suspend (display, USB PHYs, UFS, PCIe interconnect), GDSCs that
+  are on with no consumer while awake (`gcc_usb30_tert_gdsc`, `gcc_usb3_mp_ss1_phy_gdsc`, `gcc_ufs_mem_phy_gdsc`),
+  and the AOP/TZ firmware. Compare with an X1E laptop whose counters do move.
+- The ADSP wakes about 106 times a second while it runs, also with no sb4edge daemon on it; it did not matter for
+  deep sleep (the CDSP sleeps throughout).
+- The Wi-Fi PCIe warning "Timeout waiting for L2 entry" at every suspend is harmless: v7.4's
+  `dw_pcie_suspend_noirq` treats it as non-fatal, then stops the link and powers the host off.
+

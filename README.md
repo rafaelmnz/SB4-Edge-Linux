@@ -52,7 +52,8 @@ headers packages from the same release and put them next to the script.
 | Fingerprint reader | works | EgisTec 1c7a:05a1 in the power button: GNOME login and lock screen (one touch on the user list picks your account and logs in), sudo; prints stay on the sensor (SDCP) and can be shared with Windows Hello; relabel fingers in Settings |
 
 Known issues: switching a USB-C port from DisplayPort back to USB 3 can fail until reboot; Secure Boot must be off
-(the kernel is not signed). The 14" model shares most of the devicetree but is untested.
+(the kernel is not signed); sleep with the lid closed uses about 2.5 W (5 % per hour) because the chip never reaches
+its deepest sleep state (under investigation, see `docs/DEVELOPMENT-NOTES.md`). The 14" model shares most of the devicetree but is untested.
 
 ## What the build includes
 

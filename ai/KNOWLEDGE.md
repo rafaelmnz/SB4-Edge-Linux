@@ -324,6 +324,22 @@ implemented but not tested on hardware; **[open]** not solved.
   19,200,000 for seconds in each firmware state. Overlapping states should be interpreted separately.
 - A 7.4-rc5 closed-lid cycle on 2026-11-30 used about 37 percentage points in 2 h 57 min. The firmware AOSD,
   CXSD, and DDR counters stayed at zero. The cause of the stalled platform sleep states is still open.
+- Closed-lid sleep draws ~2.5 W (5 %/h; 2026-12-02 overnight: 95->86 % in 106 min) because AOSD/CXSD/DDR never
+  increment. Ruled out with 1-3 min s2idle rounds (`echo freeze > /sys/power/state`, counters read before/after)
+  [verified 2026-12-02]: Wi-Fi PCI device removed, Bluetooth rfkill-blocked, both; USB autosuspend on; no audio PCM
+  open; one boot without `clk_ignore_unused pd_ignore_unused`; one boot without the light-sensor services; one boot
+  without any sb4edge ADSP userspace (Fluence + sensors); one boot with ADSP and CDSP never started
+  (`module_blacklist=qcom_q6v5_pas`). Linux does enter the system domain's idle state: `pm_genpd`
+  `power-domain-system` S0 usage +1, rejected +0 per sleep. So a vote on the application-processor side (a driver's
+  power-domain, interconnect or regulator vote, or GDSCs left on with no consumer, e.g. gcc_usb30_tert_gdsc,
+  gcc_usb3_mp_ss1_phy_gdsc, gcc_ufs_mem_phy_gdsc) or the AOP/TZ firmware keeps RPMh from CX collapse. The ADSP wakes
+  ~106/s in every case with it running, even with no sb4edge daemon on it: firmware or kernel clients, not the cause.
+  The PCIe "Timeout waiting for L2 entry" is a warning only: `dw_pcie_suspend_noirq` still stops the link and powers
+  the host off.
+- `modprobe.blacklist=qcom_q6v5_pas` does not keep the ADSP off (the module loads from the initramfs);
+  `module_blacklist=` does. The PMIC RTC has no alarm, so `rtcwake` cannot end a test sleep: wake it by hand.
+- Without `pd_ignore_unused`, xhci-hcd.4 (a400000.usb) fails to probe and the next suspend oopses in
+  `dwc3_qcom_suspend` (NULL pointer, 2026-12-02): the glue suspends a controller whose xHCI never came up.
 - The Galaxy Book4 Edge eDP hot-plug pin uses a pull-down. Patch 0015 removes the inherited `bias-disable`
   from the shared Hamoa state to resolve the pin configuration conflict at probe.
 - The PMIC RTC (rtc-pm8xxx) is read-only on this laptop and keeps no time across boots (it reads 2024-07-05):
