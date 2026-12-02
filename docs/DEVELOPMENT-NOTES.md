@@ -1150,3 +1150,12 @@ in each user's gtk.css and /etc/skel,
   `/etc/default/sb4edge-windows-mount` still named the old BitLocker volume. With `UUID=` empty the script finds the
   NTFS volume holding `Windows/System32` itself, which survives the next reinstall too. The udisks read-only rule in
   `/etc/udisks2/mount_options.conf` names the volume explicitly and has to follow it.
+- Citrix (Epic) soft on the 166 % panel with a 100 % external monitor connected (2026-12-01): expected,
+  sb4edge-xwayland-scale sets Xwayland to 100 % then. A live switch to automatic with Epic open worked once (session
+  resized 3648x1080 -> 7296x2160, Xft.dpi 108 -> 215, sharp on the panel), so a version that followed the Citrix
+  windows (SubstructureNotify on the root, matched by X client) was built. With Epic in seamless mode it failed:
+  after each switch Citrix resized the window from the server side ~2.5 s later and placed it on the other monitor
+  (dropped at x=4118 on the external, re-placed at x=825 on the panel), so the scale flipped back; moving it back
+  (_NET_MOVERESIZE_WINDOW) only made Citrix and the service fight, with windows re-created under new IDs, and wfica
+  segfaulted once (VDTUI RemoveProgressBar). Dropped: the scale stays fixed by the monitor setup (user: external
+  monitor sharp).
