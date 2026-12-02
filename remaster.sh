@@ -272,7 +272,7 @@ chmod -R u=rwX,go=rX "$B/usr/share/gnome-shell/extensions/$EXT"
 # disposed" stack traces per minute), AppIndicators threw at every screen lock. Patched here and after every update
 # of gnome-shell-ubuntu-extensions (apt hook).
 chroot "$B" /usr/lib/sb4edge/sb4edge-dock-fix
-for f in ubuntu-dock@ubuntu.com/theming.js:sb4edge-dock-fix ubuntu-appindicators@ubuntu.com/settingsManager.js:sb4edge-appindicator-fix ubuntu-dock@ubuntu.com/docking.js:sb4edge-dock-edge-hover ubuntu-dock@ubuntu.com/docking.js:sb4edge-dock-unredirect; do
+for f in ubuntu-dock@ubuntu.com/theming.js:sb4edge-dock-fix ubuntu-appindicators@ubuntu.com/settingsManager.js:sb4edge-appindicator-fix ubuntu-dock@ubuntu.com/docking.js:sb4edge-dock-edge-hover ubuntu-dock@ubuntu.com/docking.js:sb4edge-dock-unredirect ubuntu-dock@ubuntu.com/docking.js:sb4edge-dock-unredirect-fractional ubuntu-dock@ubuntu.com/docking.js:sb4edge-dock-unredirect-covering; do
 	X="$B/usr/share/gnome-shell/extensions/${f%%:*}"; [ ! -f "$X" ] || grep -q "${f#*:}" "$X" || { echo "extension patch failed: $f"; exit 1; }
 done
 # Keeps these GNOME fixes after package and release upgrades: re-runs the dock patches and the login-screen
