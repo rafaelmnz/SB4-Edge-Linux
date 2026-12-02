@@ -1166,3 +1166,13 @@ in each user's gtk.css and /etc/skel,
   covering): unredirection is blocked while any shown window on the active workspace covers a whole fractionally
   scaled monitor; re-checked on display 'restacked', shellwm size-changed/map/minimize/unminimize and workspace
   switches.
+
+## 2026-12-02 Brightness extension in the package
+
+- The external-monitor brightness extension (display-brightness-ddcutil) was the last file `remaster.sh` still
+  installed by itself (unzipped, then metadata and schema defaults patched by inline Python). It is now a zip in
+  `overlay/gnome/extensions/` like the others, so it ships in `sb4edge-tweaks`: v60 from extensions.gnome.org (declares
+  GNOME 49-51), with the two defaults (`disable-display-state-check`, `--noverify`) already set in its schema. On the
+  reference laptop it had been a per-user copy in `~/.local/share/gnome-shell/extensions`, which overrides a system
+  one; removed after the package install. Its user settings in dconf are unchanged.
+
