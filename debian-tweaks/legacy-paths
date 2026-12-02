@@ -1,6 +1,7 @@
 # Files that SB4-Edge-Linux installed by hand at an older location, before the sb4edge-tweaks package.
 # <old path> <TAB> <path in the package>. postinst removes the old copy when it matches the packaged one (after the
-# path changes), or moves it to /var/lib/sb4edge/legacy/<date>/ and says so.
+# path changes), or moves it to /var/lib/sb4edge/legacy/<date>/ and says so. <path in the package> "-": a retired
+# file (temporary diagnostics, caches), deleted.
 # Not listed on purpose: /etc/NetworkManager/conf.d/zz-sb4edge-wifi-mac.conf (a local MAC pin overrides the
 # packaged default) and /etc/plymouth/plymouthd.conf (plymouth's own file).
 /etc/NetworkManager/conf.d/zz-sb4edge-wifi-powersave.conf	/usr/lib/NetworkManager/conf.d/zz-sb4edge-wifi-powersave.conf
@@ -27,3 +28,13 @@
 /usr/libexec/sb4edge-fan	/usr/lib/sb4edge/sb4edge-fan
 /usr/libexec/sb4edge-kbd-ambient	/usr/lib/sb4edge/sb4edge-kbd-ambient
 /usr/libexec/sb4edge-usbc	/usr/lib/sb4edge/sb4edge-usbc
+# Installed by hand before they were packaged (found by tools/drift-check.sh on 2026-12-01).
+/etc/systemd/system/sb4edge-fnkeys.service	/usr/lib/systemd/system/sb4edge-fnkeys.service
+/etc/systemd/system/sb4edge-gnome-rebuild@.service	/usr/lib/systemd/system/sb4edge-gnome-rebuild@.service
+/etc/systemd/system/geoclue.service.d/60-sb4edge-startup.conf	/usr/lib/systemd/system/geoclue.service.d/60-sb4edge-startup.conf
+/etc/systemd/user/snap.prompting-client.daemon.service.d/80-sb4edge-notify.conf	/usr/lib/systemd/user/snap.prompting-client.daemon.service.d/80-sb4edge-notify.conf
+/etc/systemd/user/wireplumber-wait-media.service.d/sb4edge-nonfatal.conf	/usr/lib/systemd/user/wireplumber-wait-media.service.d/sb4edge-nonfatal.conf
+/etc/udev/rules.d/81-sb4edge-ssc-light.rules	/usr/lib/udev/rules.d/81-sb4edge-ssc-light.rules
+# Retired ("-"): deleted.
+/usr/local/libexec/sb4edge-geoclue-diag	-
+/usr/lib/sb4edge/__pycache__/sb4edge-fnkeyscpython-314.pyc	-
