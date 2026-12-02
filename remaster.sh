@@ -420,11 +420,30 @@ grep -q pam_fprintd.so /etc/pam.d/common-auth
 # unless AUTO_IMPORT=yes in /etc/default/sb4edge-fingerprint (touch-free, single-user laptops only).
 # Fingerprint and camera files: sb4edge-tweaks-standard (package-standard/), next to the rebuilt libfprint and
 # libcamera it depends on. Its postinst enables the import service, adds the PAM line and runs sb4edge-gnome-persist.
+# sb4edge-fingerprint-import needs the Fprint GObject bindings: the rebuilt gir1.2-fprint-2.0 (Ubuntu's layer does
+# not have it, so the loop above skips it), held and pinned like the other rebuilt packages. apt with the network
+# brings their other dependencies (gir1.2-gusb-1.0).
 set -- /work/out/sb4edge-tweaks-standard_*_all.deb
 [ $# = 1 ] && [ -f "$1" ] || { echo "out/: expected exactly one sb4edge-tweaks-standard_*_all.deb (./build.sh tweaks)"; exit 1; }
-mkdir -p $M/tmp/tw; cp "$1" $M/tmp/tw/
-chroot $M /bin/bash -euxc 'DEBIAN_FRONTEND=noninteractive dpkg -i --force-confnew /tmp/tw/sb4edge-tweaks-standard_*_all.deb; rm -rf /tmp/tw
-dpkg-query -W -f="\${Status}" sb4edge-tweaks-standard | grep -q "ok installed"'
+mkdir -p $M/tmp/tw; cp "$1" /work/out/libfprint/gir1.2-fprint-2.0_*.deb $M/tmp/tw/
+rm -rf /iso/std-lists2.orig; [ ! -e $M/var/lib/apt/lists ] || cp -a $M/var/lib/apt/lists /iso/std-lists2.orig
+mount -t tmpfs tmpfs "$M/run"
+mkdir -p "$M/run/systemd/resolve"; cp /etc/resolv.conf "$M/run/systemd/resolve/stub-resolv.conf"
+chroot $M /bin/bash -euxc "
+export DEBIAN_FRONTEND=noninteractive FK_MACHINE=none
+mkdir -p /tmp/net-sources; cp /etc/apt/sources.list.d/ubuntu.sources /tmp/net-sources/
+APT='-o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=/tmp/net-sources'
+apt-get \$APT update
+apt-get \$APT install -y --no-install-recommends -o Dpkg::Options::=--force-confnew /tmp/tw/gir1.2-fprint-2.0_*.deb /tmp/tw/sb4edge-tweaks-standard_*_all.deb
+apt-mark hold gir1.2-fprint-2.0
+sed -i '1s/\$/ gir1.2-fprint-2.0/' /etc/apt/preferences.d/sb4edge-rebuilt
+apt-get clean; rm -rf /tmp/net-sources /tmp/tw
+dpkg-query -W -f='\${Version}' gir1.2-fprint-2.0 | grep -q sb4edge
+dpkg-query -W -f='\${Status}' sb4edge-tweaks-standard | grep -q 'ok installed'
+python3 -c 'import gi; gi.require_version(\"FPrint\", \"2.0\"); from gi.repository import FPrint'
+"
+umount "$M/run"
+rm -rf $M/var/lib/apt/lists; [ ! -e /iso/std-lists2.orig ] || mv /iso/std-lists2.orig $M/var/lib/apt/lists
 chroot $M env DEBIAN_FRONTEND=noninteractive pam-auth-update --enable sb4edge-fingerprint
 grep -q sb4edge-fingerprint-import $M/etc/pam.d/common-session
 # Fingerprint login straight from the GDM user chooser: sb4edge-fp-identify (root, D-Bus activated) verifies the
