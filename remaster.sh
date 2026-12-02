@@ -31,7 +31,7 @@ for d in proc sys dev dev/pts; do mount --bind /$d "$B/$d"; done
 mkdir -p "$B/cdrom"; mount --bind "$SRC" "$B/cdrom"
 mkdir -p "$B/tmp/pkgs"
 cp /work/out/linux-image-${KVER}_*.deb /work/out/linux-headers-${KVER}_*.deb "$B/tmp/pkgs/"
-cp -a "$B/var/lib/apt/lists" /iso/apt-lists.orig
+rm -rf /iso/apt-lists.orig; cp -a "$B/var/lib/apt/lists" /iso/apt-lists.orig
 
 log "firmware, hwids, hook"
 FW="$B/usr/lib/firmware/qcom/x1e80100/SAMSUNG/galaxy-book4-edge"
@@ -98,14 +98,14 @@ chroot_net_upgrade() { # chroot_net_upgrade <root>  (proc/sys/dev already bound)
 }
 
 log "upgrade base layer from the Ubuntu archive"
-cp -a "$B/var/lib/apt/lists" /iso/apt-lists.orig
+rm -rf /iso/apt-lists.orig; cp -a "$B/var/lib/apt/lists" /iso/apt-lists.orig
 chroot_net_upgrade "$B"
 rm -rf "$B/var/lib/apt/lists"; mv /iso/apt-lists.orig "$B/var/lib/apt/lists"
 
 log "remote access tools in the base layer: curl, openssh-server"
 # Live session and installed system both get them. sshd is enabled but the live "ubuntu" user has no
 # password (sshd refuses empty passwords), so nothing is reachable until a password or key is set.
-cp -a "$B/var/lib/apt/lists" /iso/apt-lists.orig
+rm -rf /iso/apt-lists.orig; cp -a "$B/var/lib/apt/lists" /iso/apt-lists.orig
 mount -t tmpfs tmpfs "$B/run"
 mkdir -p "$B/run/systemd/resolve"; cp /etc/resolv.conf "$B/run/systemd/resolve/stub-resolv.conf"
 chroot "$B" /bin/bash -euxc "
@@ -146,7 +146,7 @@ log "system tweaks: sb4edge-tweaks package (build-tweaks.sh)"
 set -- /work/out/sb4edge-tweaks_*_arm64.deb
 [ $# = 1 ] && [ -f "$1" ] || { echo "out/: expected exactly one sb4edge-tweaks_*_arm64.deb (./build.sh tweaks)"; exit 1; }
 mkdir -p "$B/tmp/tw"; cp "$1" "$B/tmp/tw/"
-cp -a "$B/var/lib/apt/lists" /iso/apt-lists.orig
+rm -rf /iso/apt-lists.orig; cp -a "$B/var/lib/apt/lists" /iso/apt-lists.orig
 mount -t tmpfs tmpfs "$B/run"
 mkdir -p "$B/run/systemd/resolve"; cp /etc/resolv.conf "$B/run/systemd/resolve/stub-resolv.conf"
 chroot "$B" /bin/bash -euxc "
@@ -426,7 +426,6 @@ grep -q pam_fprintd.so /etc/pam.d/common-auth
 set -- /work/out/sb4edge-tweaks-standard_*_all.deb
 [ $# = 1 ] && [ -f "$1" ] || { echo "out/: expected exactly one sb4edge-tweaks-standard_*_all.deb (./build.sh tweaks)"; exit 1; }
 mkdir -p $M/tmp/tw; cp "$1" /work/out/libfprint/gir1.2-fprint-2.0_*.deb $M/tmp/tw/
-rm -rf /iso/std-lists2.orig; [ ! -e $M/var/lib/apt/lists ] || cp -a $M/var/lib/apt/lists /iso/std-lists2.orig
 mount -t tmpfs tmpfs "$M/run"
 mkdir -p "$M/run/systemd/resolve"; cp /etc/resolv.conf "$M/run/systemd/resolve/stub-resolv.conf"
 chroot $M /bin/bash -euxc "
@@ -443,7 +442,6 @@ dpkg-query -W -f='\${Status}' sb4edge-tweaks-standard | grep -q 'ok installed'
 python3 -c 'import gi; gi.require_version(\"FPrint\", \"2.0\"); from gi.repository import FPrint'
 "
 umount "$M/run"
-rm -rf $M/var/lib/apt/lists; [ ! -e /iso/std-lists2.orig ] || mv /iso/std-lists2.orig $M/var/lib/apt/lists
 chroot $M env DEBIAN_FRONTEND=noninteractive pam-auth-update --enable sb4edge-fingerprint
 grep -q sb4edge-fingerprint-import $M/etc/pam.d/common-session
 # Fingerprint login straight from the GDM user chooser: sb4edge-fp-identify (root, D-Bus activated) verifies the
