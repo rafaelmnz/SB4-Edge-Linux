@@ -23,7 +23,8 @@ A single-file version of all of this plus every text source is attached to each 
 | `extra/` | Out-of-tree drivers (EC battery/keyboard, USB-C), rebuilt packages (libcamera, libfprint) |
 | `build-*.sh`, `patches/<pkg>/` | Rebuilt Ubuntu packages (cryptsetup, Resources), libssc, fastrpc |
 | `build-gnome.sh`, `patches/gnome-*` | GNOME Settings + settings daemon with the automatic brightness modes and fingerprint relabelling |
-| `overlay/` | Files installed into the image (audio, sensors, backlight, fingerprint, GRUB, udev, sleep, GNOME rebuild hook, services) |
+| `package/` | Every file installed onto the system, at its install path (`package/usr/lib/sb4edge/...` is installed as `/usr/lib/sb4edge/...`). See `CLAUDE.md`. |
+| `overlay/` | Inputs that are not installed as-is: GNOME extension zips (unpacked at install), the live ISO's `grub.cfg`, audio source notes |
 | `remaster.sh` | Builds the ISO from Ubuntu's: installs everything above, sanity-checks the DTB, writes the ISO |
 | `refind/` | Boot menu (rEFInd config, theme, GRUB build), `refind/mockup` = design drafts |
 | `windows/`, `windows-files/`, `fw/`, `sensors/qcom-root` | Windows-derived firmware/config (third-party, not GPL) |

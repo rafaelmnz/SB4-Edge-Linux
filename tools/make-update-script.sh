@@ -129,22 +129,22 @@ OKREL=$OKREL
 OKVER=$OKVER
 EOF
 emb IIO out/ssc/root/usr/libexec/iio-sensor-proxy
-emb FPI overlay/fingerprint/sb4edge-fingerprint-import
-emb PLYC overlay/sb4edge-plymouthd.conf
-emb SLIM overlay/sb4edge-slim-dracut.conf
-emb WSE overlay/gnome/sb4edge-wait-shell-exit
-emb PAS overlay/gnome/sb4edge-plymouth-after-shell.conf
-emb SST overlay/gnome/sb4edge-shell-stop-timeout.conf
-emb QRTR overlay/sb4edge-qrtr-dracut.conf
-emb HOSTO overlay/sb4edge-hostonly-dracut.conf
-emb RESCUE overlay/42_sb4edge_rescue
-emb FPSVC overlay/fingerprint/sb4edge-fingerprint-import.service
-emb FPDEF overlay/fingerprint/sb4edge-fingerprint.default
-emb EDID display/g9/make-g9-edid.py
-emb FAN overlay/sb4edge-fan
+emb FPI package/usr/sbin/sb4edge-fingerprint-import
+emb PLYC package/etc/plymouth/plymouthd.conf
+emb SLIM package/etc/dracut.conf.d/sb4edge-slim.conf
+emb WSE package/usr/lib/sb4edge/sb4edge-wait-shell-exit
+emb PAS package/etc/systemd/system/plymouth-reboot.service.d/sb4edge-after-shell.conf
+emb SST package/etc/systemd/user/org.gnome.Shell@.service.d/sb4edge-stop-timeout.conf
+emb QRTR package/etc/dracut.conf.d/sb4edge-qrtr.conf
+emb HOSTO package/etc/dracut.conf.d/sb4edge-hostonly.conf
+emb RESCUE package/etc/grub.d/42_sb4edge_rescue
+emb FPSVC package/usr/lib/systemd/system/sb4edge-fingerprint-import.service
+emb FPDEF package/etc/default/sb4edge-fingerprint
+emb EDID package/usr/lib/sb4edge/make-g9-edid.py
+emb FAN package/usr/libexec/sb4edge-fan
 emb USBC out/sb4edge-usbc
-emb KBD overlay/sensors/sb4edge-kbd-ambient
-emb BKL overlay/backlight/sb4edge-backlight
+emb KBD package/usr/libexec/sb4edge-kbd-ambient
+emb BKL package/usr/libexec/sb4edge-backlight
 emb LFP "$LFP"
 emb GIR "$GIR"
 emb RES "$RES"
@@ -152,43 +152,43 @@ emb NPU out/sb4_cdsp_stats.ko
 emb NPU3 "$OMOD/sb4_cdsp_stats.ko"
 emb IRIS3 "$OMOD/qcom-iris.ko"
 emb ATH3 "$OMOD/ath12k.ko"
-emb WCC overlay/wifi/sb4edge-wifi-country
-emb WCR overlay/wifi/80-sb4edge-wifi-country.rules
-emb WCD overlay/wifi/sb4edge-wifi-country-dracut.conf
-emb WCF overlay/wifi/sb4edge-wifi.default
-emb SLEEPSTATS overlay/sleep/sb4edge-sleep-stats
-emb WCS overlay/wifi/sb4edge-wifi-country.sleep
-emb WPS overlay/wifi/zz-sb4edge-wifi-powersave.conf
-emb WMAC overlay/wifi/zz-sb4edge-wifi-mac.conf
+emb WCC package/usr/lib/sb4edge/sb4edge-wifi-country
+emb WCR package/usr/lib/udev/rules.d/80-sb4edge-wifi-country.rules
+emb WCD package/etc/dracut.conf.d/sb4edge-wifi-country.conf
+emb WCF package/etc/default/sb4edge-wifi
+emb SLEEPSTATS package/usr/lib/systemd/system-sleep/sb4edge-sleep-stats
+emb WCS package/usr/lib/systemd/system-sleep/sb4edge-wifi-country
+emb WPS package/etc/NetworkManager/conf.d/zz-sb4edge-wifi-powersave.conf
+emb WMAC package/etc/NetworkManager/conf.d/zz-sb4edge-wifi-mac.conf
 emb SGBAT out/samsung_galaxybook_battery.ko
 emb SGBAT3 "$OMOD/samsung_galaxybook_battery.ko"
 emb SGKBD out/samsung_galaxybook_kbd.ko
 emb GB4E out/gb4e_typec.ko
 emb LIDP patches/gnome-control-center/sb4edge-lid-close.patch
-emb GKERN overlay/sleep/zz-sb4edge-kernel.cfg
-emb GREFI refind/zz-sb4edge-refind.cfg
-emb DOCK overlay/gnome/sb4edge-dock-fix
-emb DOCKH overlay/gnome/99-sb4edge-dock-fix
-emb PERS overlay/gnome/sb4edge-gnome-persist
-emb PERSS overlay/gnome/sb4edge-gnome-persist.service
-emb PERSH overlay/gnome/99-sb4edge-gnome-persist
-emb EXTO overlay/gnome/90-sb4edge-extensions.gschema.override
+emb GKERN package/etc/default/grub.d/zz-sb4edge-kernel.cfg
+emb GREFI package/etc/default/grub.d/zz-sb4edge-refind.cfg
+emb DOCK package/usr/lib/sb4edge/sb4edge-dock-fix
+emb DOCKH package/etc/apt/apt.conf.d/99-sb4edge-dock-fix
+emb PERS package/usr/lib/sb4edge/sb4edge-gnome-persist
+emb PERSS package/usr/lib/systemd/system/sb4edge-gnome-persist.service
+emb PERSH package/etc/apt/apt.conf.d/99-sb4edge-gnome-persist
+emb EXTO package/usr/share/glib-2.0/schemas/90-sb4edge-extensions.gschema.override
 i=0; EXTS=
 for z in overlay/gnome/extensions/*.zip; do
 	i=$((i + 1)); emb "EXT$i" "$z"; EXTS="$EXTS EXT$i:$(basename "$z" .zip)"
 done
 echo "EXTS='$EXTS'"
-emb FPID overlay/fingerprint/sb4edge-fp-identify
-emb FPTOK overlay/fingerprint/sb4edge-fp-token
-emb FPOVL overlay/fingerprint/sb4edge-gdm-fp-overlay
-emb FPDBC overlay/fingerprint/org.sb4edge.FingerprintIdentify.conf
-emb FPDBS overlay/fingerprint/org.sb4edge.FingerprintIdentify.dbus-service
-emb FPUNIT overlay/fingerprint/sb4edge-fp-identify.service
-emb FPGDM overlay/fingerprint/org.gnome.Shell@gdm-sb4edge-fp.conf
-emb WINM windows/sb4edge-windows-mount
-emb WINS windows/sb4edge-windows-mount.service
-emb WINP windows/org.sb4edge.windows-write.policy
-emb WINN windows/sb4edge-unlock-folder.py
+emb FPID package/usr/lib/sb4edge/sb4edge-fp-identify
+emb FPTOK package/usr/lib/sb4edge/sb4edge-fp-token
+emb FPOVL package/usr/lib/sb4edge/sb4edge-gdm-fp-overlay
+emb FPDBC package/usr/share/dbus-1/system.d/org.sb4edge.FingerprintIdentify.conf
+emb FPDBS package/usr/share/dbus-1/system-services/org.sb4edge.FingerprintIdentify.service
+emb FPUNIT package/usr/lib/systemd/system/sb4edge-fp-identify.service
+emb FPGDM package/usr/lib/systemd/user/org.gnome.Shell@gdm.service.d/sb4edge-fp.conf
+emb WINM package/usr/lib/sb4edge/sb4edge-windows-mount
+emb WINS package/etc/systemd/system/sb4edge-windows-mount.service
+emb WINP package/usr/share/polkit-1/actions/org.sb4edge.windows-write.policy
+emb WINN package/usr/share/nautilus-python/extensions/sb4edge-unlock-folder.py
 cat <<'EOF'
 
 [ "$(id -u)" = 0 ] || { echo "run it with sudo: sudo sh $0"; exit 1; }
