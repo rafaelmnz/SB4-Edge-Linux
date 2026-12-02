@@ -1159,3 +1159,10 @@ in each user's gtk.css and /etc/skel,
   (_NET_MOVERESIZE_WINDOW) only made Citrix and the service fight, with windows re-created under new IDs, and wfica
   segfaulted once (VDTUI RemoveProgressBar). Dropped: the scale stays fixed by the monitor setup (user: external
   monitor sharp).
+- Epic drifting up and left on the 166 % panel again when the top bar appeared (2026-12-02), with dock-fix patch 5
+  loaded: Citrix's "fullscreen" in seamless mode is a normal window of exactly the monitor's size (1728x1080 at 0,0,
+  _NET_WM_STATE without FULLSCREEN), so monitor.inFullscreen is false, yet mutter scans it out directly (seen with
+  another app behind it). A position logger showed no move while it drifted. Patch 7 (sb4edge-dock-unredirect-
+  covering): unredirection is blocked while any shown window on the active workspace covers a whole fractionally
+  scaled monitor; re-checked on display 'restacked', shellwm size-changed/map/minimize/unminimize and workspace
+  switches.
