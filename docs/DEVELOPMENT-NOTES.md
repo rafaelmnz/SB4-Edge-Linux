@@ -1093,3 +1093,60 @@ in each user's gtk.css and /etc/skel,
 - Omarchy carries a native interrupt-driven S2MM006 driver for the X1 models. It has different connector and
   interrupt wiring, plus suspend and resume changes. This helper fix keeps the current device tree and avoids
   swapping the Type-C stack in a USB storage test. [Omarchy driver series](https://github.com/omacom/omarchy-pkgs/pull/2968)
+
+## 2026-12-01 Closed-lid battery drain
+
+- A 36-minute s2idle suspend (lid closed, no wakeups in between) went from 100% to 96%: about 3.3 W, several times
+  what a sleeping X1E should draw. The `sb4edge-sleep-stats` hook showed why: the `aosd`, `cxsd` and `ddr` counters
+  stayed at 0 across the suspend (and since boot), so the SoC never reached system-level sleep and DDR never entered
+  self-refresh. The CDSP slept the whole time; the ADSP about 92 %, waking ~110 times a second.
+- `clk_ignore_unused pd_ignore_unused` stay on the command line (`60-sb4edge.cfg`): without them `xhci-hcd.4` fails to
+  probe with -110 and idle power does not drop (tested 2026-11-16), even though unused clocks and power domains left
+  on can block CX collapse.
+- Remaining suspects: the Wi-Fi PCIe link (`qcom-pcie 1c08000.pcie: Timeout waiting for L2 entry` at every suspend)
+  and `usbcore.autosuspend=-1`. A new sleep hook (`sb4edge-battery-sleep`) logs battery energy, charger state and power
+  before and after each suspend, plus the drain in W and %/h once the EC has refreshed:
+  `journalctl -t sb4edge-battery-sleep`.
+
+## 2026-12-01 System tweaks as packages
+
+- Every installed file now lives under `package/` at its install path and is built into `sb4edge-tweaks`
+  (`build-tweaks.sh`); the fingerprint and camera files are `sb4edge-tweaks-standard` (`package-standard/`), installed
+  in the image's standard layer next to the rebuilt libfprint and libcamera. Locations follow `CLAUDE.md`: scripts in
+  `/usr/lib/sb4edge`, units and drop-ins in `/usr/lib/systemd`, udev/modprobe/modules-load in `/usr/lib`.
+  `/usr/sbin/sb4edge-fingerprint-import` stays (GNOME Settings, polkit and PAM call it by path); plymouth owns
+  `/etc/plymouth/plymouthd.conf`, so postinst copies ours in.
+- postinst migrates hand-installed machines: old copies listed in `debian-tweaks/legacy-paths` are removed when they
+  match the packaged file (ignoring moved paths and comments), changed ones go to `/var/lib/sb4edge/legacy/`; units are
+  enabled with deb-systemd-helper (a unit that was off stays off); a stale enable link is repointed at the packaged
+  unit, not deleted (deleting it made deb-systemd-helper treat the unit as disabled). Kept conffiles that only differ
+  in moved paths are replaced with the packaged version: the old `sb4edge-battery.conf` dracut file still named
+  `/etc/modprobe.d/`, and the next initramfs would have lost the `qcom_battmgr` blacklist.
+- `tools/drift-check.sh` compares a running system with the packages and the repo (dpkg --verify, overrides in `/etc`
+  or the home folder, units that lost their enable link, dpkg leftovers, unowned `sb4edge` files with
+  `tools/drift-allow` for deliberate exceptions). On the reference laptop it found six hand-installed copies the first
+  migration list missed and two retired files.
+- `remaster.sh` installs both packages instead of 117 lines of single-file installs; `build.sh tweaks` builds them.
+
+## 2026-12-01 Image build host and comparison
+
+- First full build on the Apple Silicon build host: the rc5 kernel compiled in about 17 minutes, then `bindeb-pkg`
+  failed in `dtbs_install` (`cannot create directory .../allwinner`). Ubuntu 26.04 defaults to uutils coreutils, whose
+  `install -D` fails when parallel jobs create the same directory; the kernel container now puts GNU coreutils first in
+  PATH. A full build takes about 40 minutes, an ISO-only rebuild about 10.
+- `tools/image-files.sh` lists every file of the three squashfs layers; the image of the packaged build was diffed
+  against a baseline of the previous `remaster.sh`. Nothing was removed; additions were the tweaks only the updater used
+  to install, `python3-evdev`, the FPrint/GUsb/Json typelibs and package metadata.
+- That comparison found three bugs: the image never had `gir1.2-fprint-2.0`, so `sb4edge-fingerprint-import` could
+  not start on a fresh install (now installed, held and pinned, and the build checks that FPrint imports);
+  `sb4edge-hostonly.conf` is now shipped, so host-only is enabled only when the devicetree says
+  `samsung,galaxy-book4-edge` (never in the build container or a chroot); and an interrupted build left
+  `/iso/apt-lists.orig` in the volume, which the next run nested as `/var/lib/apt/lists/lists` (now cleared first).
+
+## 2026-12-01 Windows reinstalled without BitLocker
+
+- On the reference laptop Windows was removed and reinstalled, unencrypted, on a new NTFS volume. The read-only Windows
+  drive (Unlock/Lock folder in Files) stopped working: `sb4edge-windows-mount` had been disabled during the removal and
+  `/etc/default/sb4edge-windows-mount` still named the old BitLocker volume. With `UUID=` empty the script finds the
+  NTFS volume holding `Windows/System32` itself, which survives the next reinstall too. The udisks read-only rule in
+  `/etc/udisks2/mount_options.conf` names the volume explicitly and has to follow it.
