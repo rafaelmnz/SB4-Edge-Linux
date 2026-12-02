@@ -2,8 +2,9 @@
 # sb4edge-tweaks prerm: stop our services before removal. Not the sensors or Fluence services (stopping the ADSP
 # side can reset the laptop): they stop at the next shutdown.
 set -e
-if [ "$1" = remove ] && command -v pam-auth-update >/dev/null; then
-	pam-auth-update --package --remove sb4edge-fingerprint || true
+if [ "$1" = remove ]; then
+	# Compiled by postinst: remove so dpkg can remove the extension folders.
+	for u in @EXTENSIONS@; do rm -f "/usr/share/gnome-shell/extensions/$u/schemas/gschemas.compiled"; done
 fi
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
 	for u in $(grep -v '^#' /usr/share/sb4edge/tweaks/units | awk '$1 == "system" {print $2}'); do

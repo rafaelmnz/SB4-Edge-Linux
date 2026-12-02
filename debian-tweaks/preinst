@@ -6,7 +6,7 @@ STATE=/var/lib/sb4edge/tweaks
 if [ "$1" = install ] && [ -z "$2" ] && [ -d /run/systemd/system ]; then
 	mkdir -p "$STATE"
 	: > "$STATE/disabled-before"
-	for u in sb4edge-backlight sb4edge-bt-addr sb4edge-fan sb4edge-fingerprint-import sb4edge-fluence sb4edge-fnkeys \
+	for u in sb4edge-backlight sb4edge-bt-addr sb4edge-fan sb4edge-fluence sb4edge-fnkeys \
 	         sb4edge-gnome-persist sb4edge-hdmi-sleep-guard sb4edge-refind sb4edge-sensors sb4edge-usbc \
 	         sb4edge-wifi-band sb4edge-windows-mount sb4edge-windows-unlock; do
 		[ "$(systemctl is-enabled "$u.service" 2>/dev/null || true)" = disabled ] && echo "system $u.service" >> "$STATE/disabled-before"
@@ -15,4 +15,12 @@ if [ "$1" = install ] && [ -z "$2" ] && [ -d /run/systemd/system ]; then
 		[ "$(systemctl --global is-enabled "$u.service" 2>/dev/null || true)" = disabled ] && echo "user $u.service" >> "$STATE/disabled-before"
 	done
 fi
+# GNOME extensions copied in by hand (remaster.sh, the updater) before they were packaged: remove the old folder so
+# no stale file is left in it, and the updater's checksum marker.
+for u in @EXTENSIONS@; do
+	X=/usr/share/gnome-shell/extensions/$u
+	if [ -d "$X" ] && ! dpkg-query -S "$X" >/dev/null 2>&1; then rm -rf "$X"; fi
+	rm -f "/var/lib/sb4edge/extensions/$u.sha256"
+done
+rmdir /var/lib/sb4edge/extensions 2>/dev/null || true
 exit 0

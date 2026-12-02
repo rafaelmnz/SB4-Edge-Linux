@@ -1,7 +1,7 @@
 #!/bin/sh
 # sb4edge-tweaks postrm
 set -e
-UNITS="sb4edge-backlight sb4edge-bt-addr sb4edge-fan sb4edge-fingerprint-import sb4edge-fluence sb4edge-fnkeys
+UNITS="sb4edge-backlight sb4edge-bt-addr sb4edge-fan sb4edge-fluence sb4edge-fnkeys
        sb4edge-gnome-persist sb4edge-hdmi-sleep-guard sb4edge-refind sb4edge-sensors sb4edge-usbc sb4edge-wifi-band
        sb4edge-windows-mount sb4edge-windows-unlock"
 USER_UNITS="sb4edge-camera-wireplumber sb4edge-fluence-source sb4edge-kbd-ambient sb4edge-xwayland-scale"

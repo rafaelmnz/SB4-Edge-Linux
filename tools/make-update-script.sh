@@ -11,7 +11,8 @@ LFP=$(ls out/libfprint/libfprint-2-2_*_arm64.deb)
 GIR=$(ls out/libfprint/gir1.2-fprint-2.0_*_arm64.deb)
 RES=$(ls out/resources/resources_*_arm64.deb)
 TW=$(ls out/sb4edge-tweaks_*_arm64.deb 2>/dev/null | tail -1)
-[ -n "$TW" ] || { echo "out/sb4edge-tweaks_*.deb missing: run ./build-tweaks.sh"; exit 1; }
+TWS=$(ls out/sb4edge-tweaks-standard_*_all.deb 2>/dev/null | tail -1)
+[ -n "$TW" ] && [ -n "$TWS" ] || { echo "out/sb4edge-tweaks*.deb missing: run ./build-tweaks.sh"; exit 1; }
 # Kernel modules are installed only next to the kernel package they were built for: KREL/KVER is the kernel this
 # script can install (from its .debs placed next to it); OKREL/OKVER is the kernel of release v2026.11.16, whose
 # module builds are kept in out/modules-$OKREL/ (from that release's update script).
@@ -129,7 +130,8 @@ cat <<EOF
 #     sb4edge-tweaks, instead of files placed one by one: "dpkg -L sb4edge-tweaks" lists them and apt keeps them
 #     updated. Scripts move from /usr/libexec to /usr/lib/sb4edge and services from /etc/systemd/system to
 #     /usr/lib/systemd/system. Old copies are removed, or moved to /var/lib/sb4edge/legacy/ if you had changed them.
-#     Your settings in /etc (e.g. /etc/default/sb4edge-wifi) are kept.
+#     Your settings in /etc (e.g. /etc/default/sb4edge-wifi) are kept. The fingerprint and camera files come as
+#     sb4edge-tweaks-standard (extended install only), the GNOME extensions with sb4edge-tweaks.
 set -eu
 KREL=$KREL
 KVER=$KVER
@@ -138,6 +140,7 @@ OKVER=$OKVER
 EOF
 emb IIO out/ssc/root/usr/libexec/iio-sensor-proxy
 emb TWEAKS "$TW"
+emb TWEAKSSTD "$TWS"
 emb LFP "$LFP"
 emb GIR "$GIR"
 emb RES "$RES"
@@ -150,11 +153,6 @@ emb SGBAT3 "$OMOD/samsung_galaxybook_battery.ko"
 emb SGKBD out/samsung_galaxybook_kbd.ko
 emb GB4E out/gb4e_typec.ko
 emb LIDP patches/gnome-control-center/sb4edge-lid-close.patch
-i=0; EXTS=
-for z in overlay/gnome/extensions/*.zip; do
-	i=$((i + 1)); emb "EXT$i" "$z"; EXTS="$EXTS EXT$i:$(basename "$z" .zip)"
-done
-echo "EXTS='$EXTS'"
 cat <<'EOF'
 
 [ "$(id -u)" = 0 ] || { echo "run it with sudo: sudo sh $0"; exit 1; }
@@ -206,15 +204,23 @@ initrd_in() { sums /etc/dracut.conf.d/sb4edge-* /etc/modprobe.d/sb4edge-* /usr/l
 	/etc/modules-load.d/sb4edge.conf /usr/lib/modules-load.d/sb4edge.conf /etc/plymouth/plymouthd.conf; }
 grub_in() { sums /etc/default/grub.d/*sb4edge* /etc/grub.d/42_sb4edge_rescue; }
 i0=$(initrd_in) g0=$(grub_in)
-T=$(mktemp -d); extract TWEAKS "$T/sb4edge-tweaks.deb"
+T=$(mktemp -d); extract TWEAKS "$T/sb4edge-tweaks.deb"; extract TWEAKSSTD "$T/sb4edge-tweaks-standard.deb"
 new=$(dpkg-deb -f "$T/sb4edge-tweaks.deb" Version)
+# The fingerprint and camera part needs the rebuilt libfprint, which only the extended install has.
+debs="$T/sb4edge-tweaks.deb"
+if dpkg-query -W -f='${Version}' libfprint-2-2 2>/dev/null | grep -q sb4edge; then
+	# with the rebuilt Fprint bindings it needs (sb4edge-fingerprint-import), not Ubuntu's
+	extract GIR "$T/gir1.2-fprint-2.0.deb"
+	debs="$debs $T/gir1.2-fprint-2.0.deb $T/sb4edge-tweaks-standard.deb"
+fi
 cur=$(dpkg-query -W -f='${db:Status-Abbrev} ${Version}' sb4edge-tweaks 2>/dev/null | awk '$1 == "ii" {print $2}' || true)
 if [ "$cur" = "$new" ]; then
 	echo "up to date: sb4edge-tweaks $new"
 else
-	if DEBIAN_FRONTEND=noninteractive apt-get install -y -o Dpkg::Options::=--force-confold "$T/sb4edge-tweaks.deb"; then
+	# shellcheck disable=SC2086
+	if DEBIAN_FRONTEND=noninteractive apt-get install -y -o Dpkg::Options::=--force-confold $debs; then
 		echo "installed: sb4edge-tweaks $new"
-	elif dpkg -i --force-confold "$T/sb4edge-tweaks.deb"; then
+	elif dpkg -i --force-confold $debs; then
 		echo "installed: sb4edge-tweaks $new (without its suggested extras: connect to the internet and run this again)"
 	else
 		echo "sb4edge-tweaks could not be installed: connect to the internet, then run: sudo apt-get -f install"
@@ -417,8 +423,8 @@ if put LIDP /usr/share/sb4edge/patches/gnome-control-center/sb4edge-lid-close.pa
 	fi
 fi
 
-# GNOME extensions, system-wide (a copy in ~/.local/share/gnome-shell/extensions still takes precedence).
-# Replaced by sb4edge-tweaks-xr@sb4edge (2026-11-22): removed where this script installed them.
+# GNOME extensions: installed by sb4edge-tweaks (a copy in ~/.local/share/gnome-shell/extensions still takes
+# precedence). Replaced by sb4edge-tweaks-xr@sb4edge (2026-11-22): removed where this script installed them.
 for uuid in no-screenshot-box-xr@sb4edge tesseract-ocr-xr@sb4edge sb4edge-overview-close@sb4edge rustdesk-window@sb4edge; do
 	X=/usr/share/gnome-shell/extensions/$uuid M=/var/lib/sb4edge/extensions/$uuid.sha256
 	[ -f "$M" ] || continue
@@ -427,19 +433,6 @@ for uuid in no-screenshot-box-xr@sb4edge tesseract-ocr-xr@sb4edge sb4edge-overvi
 		echo "removed: extension $uuid (now part of sb4edge-tweaks-xr@sb4edge)"; changed=1
 	fi
 	rm -f "$M"
-done
-for e in $EXTS; do
-	var=${e%%:*} uuid=${e#*:}
-	eval "sha=\$${var}_SHA"
-	X=/usr/share/gnome-shell/extensions/$uuid M=/var/lib/sb4edge/extensions/$uuid.sha256
-	if [ -d "$X" ] && [ "$(cat "$M" 2>/dev/null)" = "$sha" ]; then echo "up to date: extension $uuid"; continue; fi
-	T=$(mktemp -d); extract "$var" "$T/e.zip"
-	[ -d "$X" ] && { backup "$X"; rm -rf "$X"; }
-	mkdir -p "$X"; python3 -I -m zipfile -e "$T/e.zip" "$X"; rm -rf "$T"
-	[ ! -d "$X/schemas" ] || glib-compile-schemas "$X/schemas"
-	chmod -R u=rwX,go=rX "$X"
-	mkdir -p "$(dirname "$M")"; echo "$sha" > "$M"
-	echo "updated: extension $uuid"; changed=1
 done
 # Keeps the GNOME fixes in place after upgrades (installed by sb4edge-tweaks); its first run applies the dock
 # patches, builds the login screen overlay and adds the PAM lines (gdm-password / gdm-fingerprint).
