@@ -1,0 +1,207 @@
+#!/usr/bin/python3 -I
+"""sb4edge: function row of the Galaxy Book4 Edge keyboard (hid-over-i2c 0CF2:9050).
+
+Without Fn the keyboard sends plain F1-F12. This service grabs the keyboard, re-emits everything through a virtual
+keyboard (uinput), and in "special" mode (the default) gives the function row the functions printed on the keys:
+
+  F1 Settings   F2/F3 brightness   F4 F4 (left alone)   F5 touchpad on/off   F6 mute   F7/F8 volume
+  F9 keyboard backlight off/1/2/3   F10 lock screen   F11 power mode (balanced/performance/power saver)
+  F12 switches between special mode and plain F1-F12 (both directions), with an on-screen notification.
+
+Keys pressed with Fn arrive already translated by the keyboard (brightness, volume...) and pass through unchanged.
+The mode is kept in /var/lib/sb4edge/fnkeys-mode. Keyboard LEDs (Caps Lock) are forwarded back to the keyboard.
+"""
+import os
+import pwd
+import select
+import subprocess
+import sys
+import time
+
+import evdev
+from evdev import ecodes as e
+
+NAME = "hid-over-i2c 0CF2:9050 Keyboard"
+STATE = "/var/lib/sb4edge/fnkeys-mode"
+
+REMAP = {                       # special mode: plain key -> key code GNOME already handles
+    e.KEY_F1: e.KEY_CONFIG,     # bound to Settings (media-keys control-center = XF86Tools)
+    e.KEY_F2: e.KEY_BRIGHTNESSDOWN,
+    e.KEY_F3: e.KEY_BRIGHTNESSUP,
+    e.KEY_F5: e.KEY_TOUCHPAD_TOGGLE,
+    e.KEY_F6: e.KEY_MUTE,
+    e.KEY_F7: e.KEY_VOLUMEDOWN,
+    e.KEY_F8: e.KEY_VOLUMEUP,
+    e.KEY_F10: e.KEY_SCREENLOCK,
+}
+ACTIONS = {e.KEY_F9, e.KEY_F11, e.KEY_F12}    # handled here, nothing is emitted
+PROFILES = ["balanced", "performance", "power-saver"]
+PROFILE_NAMES = {"balanced": "Balanced", "performance": "Performance", "power-saver": "Power Saver"}
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def active_user():
+    """User of the active session on seat0 (the person at the keyboard), or None at the login screen."""
+    try:
+        sid = subprocess.run(["loginctl", "show-seat", "seat0", "-p", "ActiveSession", "--value"],
+                             capture_output=True, text=True, timeout=2).stdout.strip()
+        if not sid:
+            return None
+        name = subprocess.run(["loginctl", "show-session", sid, "-p", "Name", "--value"],
+                              capture_output=True, text=True, timeout=2).stdout.strip()
+        pw = pwd.getpwnam(name)
+    except (OSError, subprocess.SubprocessError, KeyError):
+        return None
+    return pw if pw.pw_uid >= 1000 else None    # skip gdm's greeter session
+
+
+def user_env(pw):
+    return {"DBUS_SESSION_BUS_ADDRESS": f"unix:path=/run/user/{pw.pw_uid}/bus",
+            "XDG_RUNTIME_DIR": f"/run/user/{pw.pw_uid}", "HOME": pw.pw_dir, "PATH": "/usr/bin:/bin"}
+
+
+def notify(title, body, icon):
+    """Short-lived notification in the user's session; replaces the previous one instead of stacking."""
+    pw = active_user()
+    if pw is None:
+        return
+    env = user_env(pw)
+    try:
+        subprocess.Popen(["runuser", "-u", pw.pw_name, "--", "notify-send", "-t", "1800", "-i", icon,
+                          "-h", "string:x-canonical-private-synchronous:sb4edge-fnkeys",
+                          "-h", "boolean:transient:true", title, body], env=env,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+def read_mode():
+    try:
+        return open(STATE).read().strip() or "special"
+    except OSError:
+        return "special"
+
+
+def write_mode(mode):
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    with open(STATE, "w") as f:
+        f.write(mode + "\n")
+
+
+def cycle_kbd_backlight():
+    """0 -> 1 -> 2 -> 3 -> 0 through UPower (also shows GNOME's keyboard brightness OSD)."""
+    base = ["busctl", "--system", "call", "org.freedesktop.UPower", "/org/freedesktop/UPower/KbdBacklight",
+            "org.freedesktop.UPower.KbdBacklight"]
+    try:
+        cur = int(subprocess.run(base + ["GetBrightness"], capture_output=True, text=True).stdout.split()[1])
+        mx = int(subprocess.run(base + ["GetMaxBrightness"], capture_output=True, text=True).stdout.split()[1])
+        subprocess.run(base + ["SetBrightness", "i", str((cur + 1) % (mx + 1))], capture_output=True)
+    except (OSError, IndexError, ValueError):
+        pass
+
+
+def cycle_power_profile():
+    try:
+        cur = subprocess.run(["powerprofilesctl", "get"], capture_output=True, text=True).stdout.strip()
+        nxt = PROFILES[(PROFILES.index(cur) + 1) % len(PROFILES)] if cur in PROFILES else "balanced"
+        subprocess.run(["powerprofilesctl", "set", nxt], capture_output=True)
+        icon = {"performance": "power-profile-performance-symbolic", "balanced": "power-profile-balanced-symbolic",
+                "power-saver": "power-profile-power-saver-symbolic"}[nxt]
+        notify("Power mode", PROFILE_NAMES[nxt], icon)
+    except OSError:
+        pass
+
+
+def find_keyboard():
+    for path in evdev.list_devices():
+        try:
+            d = evdev.InputDevice(path)
+        except OSError:
+            continue
+        if d.name == NAME:
+            return d
+        d.close()
+    return None
+
+
+def run(dev):
+    caps = dev.capabilities()
+    keys = set(caps.get(e.EV_KEY, [])) | set(REMAP.values())
+    ui_caps = {e.EV_KEY: sorted(keys)}
+    if e.EV_LED in caps:
+        ui_caps[e.EV_LED] = caps[e.EV_LED]
+    if e.EV_MSC in caps:
+        ui_caps[e.EV_MSC] = caps[e.EV_MSC]
+    ui = evdev.UInput(ui_caps, name="sb4edge keyboard (function row)", vendor=0x0cf2, product=0x9050)
+    dev.grab()
+    mode = read_mode()
+    log(f"grabbed {dev.path} ({dev.name}); mode: {mode}")
+    pressed = {}                                   # physical code -> emitted code (so releases match presses)
+    try:
+        while True:
+            r, _, _ = select.select([dev.fd, ui.fd], [], [])
+            if ui.fd in r:                          # LED state from the compositor -> real keyboard
+                for ev in ui.read():
+                    if ev.type == e.EV_LED:
+                        dev.set_led(ev.code, ev.value)
+            if dev.fd not in r:
+                continue
+            for ev in dev.read():
+                if ev.type != e.EV_KEY:
+                    if ev.type != e.EV_MSC:         # scancodes would describe the original key
+                        ui.write(ev.type, ev.code, ev.value)
+                    continue
+                code, val = ev.code, ev.value
+                if val == 1:                        # press
+                    if code == e.KEY_F12:
+                        mode = "function" if mode == "special" else "special"
+                        write_mode(mode)
+                        notify("Function keys", "F1-F12 act as function keys" if mode == "function"
+                               else "Special keys on (F12 to switch)", "input-keyboard-symbolic")
+                        pressed[code] = None
+                        continue
+                    if mode == "special" and code in ACTIONS:
+                        pressed[code] = None
+                        if code == e.KEY_F9:
+                            cycle_kbd_backlight()
+                        elif code == e.KEY_F11:
+                            cycle_power_profile()
+                        continue
+                    out = REMAP.get(code, code) if mode == "special" else code
+                    pressed[code] = out
+                    ui.write(e.EV_KEY, out, 1)
+                elif val == 2:                      # autorepeat
+                    out = pressed.get(code, code)
+                    if out is not None:
+                        ui.write(e.EV_KEY, out, 2)
+                else:                               # release
+                    out = pressed.pop(code, code)
+                    if out is not None:
+                        ui.write(e.EV_KEY, out, 0)
+                ui.syn()
+    finally:
+        try:
+            dev.ungrab()
+        except OSError:
+            pass
+        ui.close()
+
+
+def main():
+    while True:
+        dev = find_keyboard()
+        if not dev:
+            time.sleep(2)
+            continue
+        try:
+            run(dev)
+        except OSError as err:              # keyboard went away (suspend, reset): look for it again
+            log(f"keyboard lost: {err}")
+            time.sleep(1)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

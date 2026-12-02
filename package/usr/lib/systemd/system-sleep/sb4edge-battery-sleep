@@ -1,0 +1,66 @@
+#!/bin/sh
+# Log battery energy and charger state at both ends of each suspend, plus a
+# second reading 30 s after resume (the EC can report stale values right at
+# resume). The settled reading also prints the drain over the sleep.
+#
+# View with: journalctl -t sb4edge-battery-sleep
+#
+# Install: /usr/lib/systemd/system-sleep/sb4edge-battery-sleep (root, 0755)
+
+bat=/sys/class/power_supply/samsung-galaxybook-bat
+state=/run/sb4edge-battery-sleep.pre
+self=$(readlink -f "$0")
+
+read_bat() {
+	# energy_now is in µWh; status is Charging/Discharging/Full/Not charging
+	e=$(cat "$bat/energy_now" 2>/dev/null)
+	c=$(cat "$bat/capacity" 2>/dev/null)
+	s=$(cat "$bat/status" 2>/dev/null)
+	p=$(cat "$bat/power_now" 2>/dev/null)
+}
+
+log() { logger -t sb4edge-battery-sleep "$*"; }
+
+phase=$1
+case $phase in
+pre|post)
+	case ${SYSTEMD_SLEEP_ACTION:-$2} in suspend) ;; *) exit 0 ;; esac
+	;;
+settled) ;;
+*) exit 0 ;;
+esac
+
+read_bat
+now=$(date +%s)
+
+case $phase in
+pre)
+	echo "$now $e $c" > "$state"
+	log "pre capacity=${c}% energy=${e}uWh status=$s power=${p}uW"
+	;;
+post)
+	log "post capacity=${c}% energy=${e}uWh status=$s power=${p}uW (EC may be stale)"
+	# Take the settled reading outside systemd-suspend.service so it is not
+	# killed when the service exits.
+	systemd-run --quiet --no-block --on-active=30 \
+		--unit="sb4edge-battery-sleep-settled-$now" \
+		"$self" settled >/dev/null 2>&1
+	;;
+settled)
+	msg="settled capacity=${c}% energy=${e}uWh status=$s power=${p}uW"
+	if [ -r "$state" ]; then
+		read t0 e0 c0 < "$state"
+		# Subtract the 30 s settle delay plus a little resume time so the
+		# figure covers the sleep itself, near enough.
+		secs=$((now - t0 - 30))
+		[ "$secs" -gt 0 ] || secs=1
+		msg="$msg | slept ~$((secs / 60))m: ${c0}%->${c}%, "$(awk -v e0="$e0" -v e1="$e" -v s="$secs" -v full="$(cat "$bat/energy_full")" 'BEGIN {
+			d = (e0 - e1) / 1e6
+			printf "used %.2f Wh, avg %.2f W, %.2f %%/h", d, d * 3600 / s, (e0 - e1) / full * 100 * 3600 / s
+		}')
+		rm -f "$state"
+	fi
+	log "$msg"
+	;;
+esac
+exit 0

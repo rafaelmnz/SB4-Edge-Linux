@@ -1,0 +1,3 @@
+Package: libcamera0.7 libcamera-ipa libcamera-v4l2 gstreamer1.0-libcamera libcamera-tools
+Pin: version *+sb4edge*
+Pin-Priority: 1001

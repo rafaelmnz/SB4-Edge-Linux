@@ -1,0 +1,121 @@
+#!/usr/bin/python3
+# sb4edge: pick the Wi-Fi band by signal for networks that have both 2.4 and 5 GHz.
+# wpa_supplicant prefers 5 GHz even when it is weak; far from the access points those then ignore the laptop
+# (hotel guest Wi-Fi, 2026-11-25), while their 2.4 GHz radios still reach it. Every 15 s:
+#  - not connected: a saved network in range gets "5 GHz allowed" if its 5 GHz signal >= -65 dBm, else "2.4 only";
+#  - on 5 GHz below -73 dBm for ~45 s, with a stronger 2.4 GHz access point of the same network: switch to 2.4;
+#  - on 2.4 (set by us): every 5 min a scan; 5 GHz >= -62 dBm in 4 checks in a row: switch back (not during Citrix).
+# Changes are "nmcli connection modify --temporary" (in memory only). Networks with a band set by the user are
+# left alone. Settings: /etc/default/sb4edge-wifi (BAND_STEER=no turns it off).
+import json, os, re, subprocess, sys, time
+
+CONF = {"BAND_STEER": "yes", "BAND_5G_MIN": "-65", "BAND_5G_BACK": "-62", "BAND_24_BELOW": "-73"}
+try:
+    for l in open("/etc/default/sb4edge-wifi"):
+        m = re.match(r"\s*([A-Z0-9_]+)=\"?([^\"#\n]*)", l)
+        if m: CONF[m.group(1)] = m.group(2).strip()
+except OSError: pass
+if CONF["BAND_STEER"].lower() in ("no", "0", "false"): sys.exit(0)
+MIN5, BACK5, LOW5 = int(CONF["BAND_5G_MIN"]), int(CONF["BAND_5G_BACK"]), int(CONF["BAND_24_BELOW"])
+STATE = "/run/sb4edge-wifi-band.json"
+
+def run(*a, t=20):
+    try: return subprocess.run(a, capture_output=True, text=True, timeout=t).stdout
+    except Exception: return ""
+def log(m): print(m, flush=True)
+def nm(*a): return run("nmcli", *a)
+
+def wifi_dev():
+    for l in nm("-t", "-f", "DEVICE,TYPE", "dev").splitlines():
+        d, _, t = l.rpartition(":")
+        if t == "wifi": return d.replace("\\:", ":")
+def band_of(f): return "a" if 4900 <= f < 5900 else "bg" if 2400 <= f < 2500 else None
+
+def scan(dev):  # {ssid: {"a": best dBm, "bg": best dBm}} from scan results seen since the last periodic scan (5.5 min)
+    res, cur = {}, {}
+    def flush():
+        if cur.get("ssid") is not None and cur.get("band") and cur.get("age", 0) < 330000 and "sig" in cur:
+            b = res.setdefault(cur["ssid"], {}); b[cur["band"]] = max(b.get(cur["band"], -999), cur["sig"])
+    for l in run("iw", "dev", dev, "scan", "dump").splitlines():
+        if l.startswith("BSS "): flush(); cur = {}
+        elif (m := re.match(r"\s+freq: ([\d.]+)", l)): cur["band"] = band_of(float(m.group(1)))
+        elif (m := re.match(r"\s+signal: (-?[\d.]+) dBm", l)): cur["sig"] = float(m.group(1))
+        elif (m := re.match(r"\s+last seen: (\d+) ms ago", l)): cur["age"] = int(m.group(1))
+        elif (m := re.match(r"\tSSID: (.*)$", l)):
+            cur["ssid"] = re.sub(r"\\x([0-9a-f]{2})", lambda x: chr(int(x.group(1), 16)), m.group(1))
+    flush(); return res
+
+def profiles():  # uuid -> (name, ssid, band, autoconnect)
+    out = {}
+    for l in nm("-t", "-f", "UUID,TYPE", "con", "show").splitlines():
+        u, _, t = l.partition(":")
+        if t != "802-11-wireless": continue
+        v = nm("-g", "connection.id,802-11-wireless.ssid,802-11-wireless.band,connection.autoconnect,802-11-wireless.mode", "con", "show", u).splitlines()
+        if len(v) >= 5 and v[4] == "infrastructure": out[u] = (v[0], v[1], v[2], v[3] == "yes")
+    return out
+
+tried5 = {}   # uuid -> time we last allowed 5 GHz; blocked5: uuid -> time until 5 GHz stays off after a failure
+blocked5 = {}
+def set_band(u, name, band, why):
+    nm("con", "modify", "--temporary", u, "802-11-wireless.band", band)
+    if band == "": tried5[u] = time.time()
+    log(f"{name}: {'2.4 GHz only' if band == 'bg' else '5 GHz allowed'} ({why})")
+def citrix(): return run("pgrep", "-x", "wfica").strip() != ""
+
+try: st = json.load(open(STATE))
+except Exception: st = {"managed": {}}
+managed = st["managed"]          # uuid -> band we set ("" or "bg")
+down = up = 0; last_scan = 0; low = []
+while True:
+    try:
+        dev = wifi_dev()
+        if not dev: time.sleep(30); continue
+        prof = profiles()
+        for u, (n, s, b, a) in prof.items():   # take over networks with no user band; drop ones the user changed
+            if u not in managed and b == "": managed[u] = ""
+            elif u in managed and b != managed[u]: del managed[u]
+        sc = scan(dev)
+        g = nm("-g", "GENERAL.STATE,GENERAL.CON-UUID", "dev", "show", dev).splitlines()
+        state = int(g[0].split()[0]) if g and g[0] else 0
+        cu = g[1] if len(g) > 1 else ""
+        if state == 100 and cu in managed and cu in prof:          # connected
+            n, s = prof[cu][0], prof[cu][1]
+            link = run("iw", "dev", dev, "link")
+            f = re.search(r"freq: ([\d.]+)", link); sg = re.search(r"signal: (-?\d+)", link)
+            if f and sg:
+                cb, sig, best = band_of(float(f.group(1))), int(sg.group(1)), sc.get(s, {})
+                if cb == "a":
+                    up = 0; low = (low + [sig])[-3:]
+                    avg = sum(low) / len(low)
+                    down = down + 1 if avg < LOW5 and best.get("bg", -999) >= avg + 3 else 0
+                    if down >= 3:
+                        set_band(cu, n, "bg", f"5 GHz at {avg:.0f} dBm, 2.4 GHz at {best['bg']:.0f}"); managed[cu] = "bg"
+                        run("nmcli", "con", "up", cu, "ifname", dev, t=90); down = 0; low = []
+                elif cb == "bg":
+                    down = 0; low = []
+                    b5 = best.get("a")
+                    if managed[cu] == "" and (b5 is None or b5 < MIN5):
+                        set_band(cu, n, "bg", "on 2.4 GHz, 5 GHz weak or absent"); managed[cu] = "bg"
+                    elif managed[cu] == "bg":
+                        if time.time() - last_scan > 300:
+                            run("iw", "dev", dev, "scan", "trigger"); last_scan = time.time()
+                        up = up + 1 if b5 is not None and b5 >= BACK5 else 0
+                        if up >= 4 and not citrix() and blocked5.get(cu, 0) < time.time():
+                            set_band(cu, n, "", f"5 GHz at {b5:.0f} dBm"); managed[cu] = ""
+                            run("nmcli", "con", "up", cu, "ifname", dev, t=90); up = 0
+        elif state in (30, 20):                                   # disconnected: choose before NM retries
+            down = up = 0; low = []
+            for u, (n, s, b, a) in prof.items():
+                if u not in managed or not a or s not in sc: continue
+                best = sc[s]
+                if managed[u] == "" and "bg" in best and time.time() - tried5.get(u, 0) < 180:
+                    blocked5[u] = time.time() + 1800   # 5 GHz was just allowed and the connection failed
+                    set_band(u, n, "bg", "connection on 5 GHz failed; 2.4 GHz for 30 min"); managed[u] = "bg"; continue
+                if blocked5.get(u, 0) > time.time() and "bg" in best: want = "bg"
+                else: want = "" if best.get("a", -999) >= MIN5 or "bg" not in best else "bg"
+                if want != managed[u]:
+                    set_band(u, n, want, f"5 GHz {best.get('a', 'none')}, 2.4 GHz {best.get('bg', 'none')} dBm"); managed[u] = want
+        json.dump(st, open(STATE, "w"))
+    except Exception as e:
+        log(f"error: {e}")
+    time.sleep(15)

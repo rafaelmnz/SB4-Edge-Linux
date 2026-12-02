@@ -1,0 +1,10 @@
+[Unit]
+Description=sb4edge: function row (F1 Settings ... F11 power mode, F12 switches to plain F1-F12)
+
+[Service]
+ExecStart=/usr/lib/sb4edge/sb4edge-fnkeys
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
