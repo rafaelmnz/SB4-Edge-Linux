@@ -121,7 +121,6 @@ umount "$B/run"
 # openssh-server's postinst generated host keys inside the image: every machine would share them. Remove them and
 # generate per machine before sshd starts (ssh-keygen -A only creates missing keys).
 rm -f "$B"/etc/ssh/ssh_host_*
-install -Dm644 /work/package/usr/lib/systemd/system/ssh.service.d/sb4edge-hostkeys.conf "$B/usr/lib/systemd/system/ssh.service.d/sb4edge-hostkeys.conf"
 rm -rf "$B/var/lib/apt/lists"; mv /iso/apt-lists.orig "$B/var/lib/apt/lists"
 
 log "GNOME Settings + settings daemon with the sb4edge patches (out/gnome, build-gnome.sh)"
@@ -138,10 +137,29 @@ dpkg-query -W -f="\${Version}" gnome-settings-daemon | grep -q sb4edge'
 for d in gnome-control-center gnome-settings-daemon; do
     install -Dm644 -t "$B/usr/share/sb4edge/patches/$d" /work/patches/$d/*.patch
 done
-install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-gnome-rebuild "$B/usr/lib/sb4edge/sb4edge-gnome-rebuild"
-install -Dm644 /work/package/usr/lib/systemd/system/sb4edge-gnome-rebuild@.service "$B/usr/lib/systemd/system/sb4edge-gnome-rebuild@.service"
-install -Dm644 /work/package/etc/apt/apt.conf.d/99-sb4edge-gnome-rebuild "$B/etc/apt/apt.conf.d/99-sb4edge-gnome-rebuild"
-install -Dm644 /work/package/usr/share/polkit-1/actions/org.sb4edge.fingerprint-rename.policy "$B/usr/share/polkit-1/actions/org.sb4edge.fingerprint-rename.policy"
+
+log "system tweaks: sb4edge-tweaks package (build-tweaks.sh)"
+# Every installed file from package/ plus the GNOME extensions, as one package (dpkg -L lists them, apt updates
+# them). Its postinst enables the units, sets plymouth's UseSimpledrm=0 and compiles the extension settings.
+# Installed after the patched GNOME debs, so its apt hooks see them. The kernel hooks and hwids placed by hand
+# above (needed by the kernel install) are the same files: the package takes them over.
+set -- /work/out/sb4edge-tweaks_*_arm64.deb
+[ $# = 1 ] && [ -f "$1" ] || { echo "out/: expected exactly one sb4edge-tweaks_*_arm64.deb (./build.sh tweaks)"; exit 1; }
+mkdir -p "$B/tmp/tw"; cp "$1" "$B/tmp/tw/"
+cp -a "$B/var/lib/apt/lists" /iso/apt-lists.orig
+mount -t tmpfs tmpfs "$B/run"
+mkdir -p "$B/run/systemd/resolve"; cp /etc/resolv.conf "$B/run/systemd/resolve/stub-resolv.conf"
+chroot "$B" /bin/bash -euxc "
+export DEBIAN_FRONTEND=noninteractive FK_MACHINE=none
+mkdir -p /tmp/net-sources; cp /etc/apt/sources.list.d/ubuntu.sources /tmp/net-sources/
+APT='-o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=/tmp/net-sources'
+apt-get \$APT update
+apt-get \$APT install -y --no-install-recommends -o Dpkg::Options::=--force-confnew /tmp/tw/sb4edge-tweaks_*_arm64.deb
+apt-get clean; rm -rf /tmp/net-sources /tmp/tw
+dpkg-query -W -f='\${Status}' sb4edge-tweaks | grep -q 'ok installed'
+"
+umount "$B/run"
+rm -rf "$B/var/lib/apt/lists"; mv /iso/apt-lists.orig "$B/var/lib/apt/lists"
 
 log "hardware fixes from the first USB boot (hw-report/)"
 # Wi-Fi: board-2.bin has no entry for this board (subsystem 17cb:1107, board-id 255). Samsung's Windows
@@ -158,12 +176,8 @@ rm -f /iso/board-2.orig.bin "$B/$W/board.bin"
 # Use the in-kernel qcom_pd_mapper only (the userspace one races it for the servreg locator).
 ln -sf /dev/null "$B/etc/systemd/system/pd-mapper.service"
 # Bluetooth: the controller comes up unconfigured (no public address).
-install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-bt-addr "$B/usr/lib/sb4edge/sb4edge-bt-addr"
-install -Dm644 /work/package/usr/lib/systemd/system/sb4edge-bt-addr.service "$B/usr/lib/systemd/system/sb4edge-bt-addr.service"
 mkdir -p "$B/etc/systemd/system/bluetooth.target.wants"
-ln -sf /usr/lib/systemd/system/sb4edge-bt-addr.service "$B/etc/systemd/system/bluetooth.target.wants/sb4edge-bt-addr.service"
 # Keyboard: udev classifies it as a tablet pad (it also reports BTN_0/BTN_1 + ABS_VOLUME).
-install -Dm644 /work/package/usr/lib/udev/rules.d/61-sb4edge-keyboard.rules "$B/usr/lib/udev/rules.d/61-sb4edge-keyboard.rules"
 
 # Battery: EC driver (Saddytech, GPL; reads the EC mailbox on the keyboard's I2C bus), built and signed
 # against this kernel; its DT node comes with the kernel deb (patch 0002). qcom_battmgr is blacklisted (it never
@@ -175,42 +189,15 @@ install -Dm644 /work/out/samsung_galaxybook_kbd.ko "$B/usr/lib/modules/$KVER/upd
 # orientation/mode. Hubs kept awake (usbcore is built in): udev rule + cmdline for the installed system.
 install -Dm644 /work/out/gb4e_typec.ko "$B/usr/lib/modules/$KVER/updates/gb4e_typec.ko"
 install -Dm644 /work/out/sb4_cdsp_stats.ko "$B/usr/lib/modules/$KVER/updates/sb4_cdsp_stats.ko"
-install -Dm644 /work/package/usr/lib/modules-load.d/sb4edge.conf "$B/usr/lib/modules-load.d/sb4edge.conf"
-install -Dm644 /work/package/usr/lib/udev/rules.d/63-sb4edge-usb-hub-pm.rules "$B/usr/lib/udev/rules.d/63-sb4edge-usb-hub-pm.rules"
-install -Dm644 /work/package/etc/default/grub.d/60-sb4edge.cfg "$B/etc/default/grub.d/60-sb4edge.cfg"
 # Sleep: s2idle (deep returns at once on X1E), and no suspend while an HDMI/USB-C monitor is
 # connected (the msm DP bridge does not come back after s2idle and GNOME freezes). The newest -sb4edge kernel stays
 # GRUB's default even when the archive brings a newer Ubuntu kernel.
-install -Dm644 /work/package/usr/lib/systemd/sleep.conf.d/sb4edge-s2idle.conf "$B/usr/lib/systemd/sleep.conf.d/sb4edge-s2idle.conf"
-install -Dm755 /work/package/usr/lib/systemd/system-sleep/sb4edge-sleep-stats "$B/usr/lib/systemd/system-sleep/sb4edge-sleep-stats"
-install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-hdmi-sleep-guard "$B/usr/lib/sb4edge/sb4edge-hdmi-sleep-guard"
-install -Dm644 /work/package/usr/lib/systemd/system/sb4edge-hdmi-sleep-guard.service "$B/usr/lib/systemd/system/sb4edge-hdmi-sleep-guard.service"
 mkdir -p "$B/etc/systemd/system/multi-user.target.wants"
-ln -sf /usr/lib/systemd/system/sb4edge-hdmi-sleep-guard.service "$B/etc/systemd/system/multi-user.target.wants/sb4edge-hdmi-sleep-guard.service"
-install -Dm644 /work/package/etc/default/grub.d/zz-sb4edge-kernel.cfg "$B/etc/default/grub.d/zz-sb4edge-kernel.cfg"
 chroot "$B" depmod -a "$KVER"
-install -Dm644 /work/package/usr/lib/modprobe.d/sb4edge-battery.conf "$B/usr/lib/modprobe.d/sb4edge-battery.conf"
-install -Dm644 /work/package/etc/dracut.conf.d/sb4edge-battery.conf "$B/etc/dracut.conf.d/sb4edge-battery.conf"
-install -Dm644 /work/package/usr/share/sb4edge/plymouthd.conf "$B/usr/share/sb4edge/plymouthd.conf"
 # plymouth owns /etc/plymouth/plymouthd.conf (its "administrator customizations" file): copied there, not shipped.
-install -Dm644 /work/package/usr/share/sb4edge/plymouthd.conf "$B/etc/plymouth/plymouthd.conf"
-install -Dm644 /work/package/etc/dracut.conf.d/sb4edge-slim.conf "$B/etc/dracut.conf.d/sb4edge-slim.conf"
-install -Dm644 /work/package/etc/dracut.conf.d/sb4edge-qrtr.conf "$B/etc/dracut.conf.d/sb4edge-qrtr.conf"
-install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-wait-shell-exit "$B/usr/lib/sb4edge/sb4edge-wait-shell-exit"
-install -Dm644 /work/package/usr/lib/systemd/user/org.gnome.Shell@.service.d/sb4edge-stop-timeout.conf "$B/usr/lib/systemd/user/org.gnome.Shell@.service.d/sb4edge-stop-timeout.conf"
-for u in plymouth-reboot plymouth-poweroff plymouth-halt; do install -Dm644 /work/package/usr/lib/systemd/system/plymouth-reboot.service.d/sb4edge-after-shell.conf "$B/usr/lib/systemd/system/$u.service.d/sb4edge-after-shell.conf"; done
-install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-wifi-country "$B/usr/lib/sb4edge/sb4edge-wifi-country"
-install -Dm644 /work/package/usr/lib/udev/rules.d/80-sb4edge-wifi-country.rules "$B/usr/lib/udev/rules.d/80-sb4edge-wifi-country.rules"
-install -Dm644 /work/package/etc/default/sb4edge-wifi "$B/etc/default/sb4edge-wifi"
-install -Dm644 /work/package/etc/dracut.conf.d/sb4edge-wifi-country.conf "$B/etc/dracut.conf.d/sb4edge-wifi-country.conf"
-install -Dm755 /work/package/usr/lib/systemd/system-sleep/sb4edge-wifi-country "$B/usr/lib/systemd/system-sleep/sb4edge-wifi-country"
-install -Dm644 /work/package/usr/lib/NetworkManager/conf.d/zz-sb4edge-wifi-powersave.conf "$B/usr/lib/NetworkManager/conf.d/zz-sb4edge-wifi-powersave.conf"
-install -Dm644 /work/package/usr/lib/NetworkManager/conf.d/zz-sb4edge-wifi-mac.conf "$B/usr/lib/NetworkManager/conf.d/zz-sb4edge-wifi-mac.conf"
 install -Dm644 /work/display/sb4edge-edid.bin "$B/usr/lib/firmware/edid/sb4edge-edid.bin"
-install -Dm644 /work/package/etc/dracut.conf.d/sb4edge-edid.conf "$B/etc/dracut.conf.d/sb4edge-edid.conf"
 # Adreno X1-85 microcode in the initramfs: msm probes there, and without it "failed to load gen70500_sqe.fw" was
 # logged at every boot and the GPU only came up after the switch to the real root.
-install -Dm644 /work/package/etc/dracut.conf.d/sb4edge-gpu.conf "$B/etc/dracut.conf.d/sb4edge-gpu.conf"
 # alsa-base's "install snd*" lines (preload snd-seq / OSS emulation) fail at every boot: in the initramfs modprobe is busybox, which
 # rejects --ignore-install/--use-blacklist. snd-seq autoloads through its devname:snd/seq alias anyway.
 sb4edge_cleanup() { # sb4edge_cleanup <root>: also re-run on the standard layer after its upgrade
@@ -223,55 +210,34 @@ sb4edge_cleanup() { # sb4edge_cleanup <root>: also re-run on the standard layer 
 	rm -f "$1"/usr/share/dbus-1/system-services/org.freedesktop.Malcontent{Web1,Timer1,Timer1.ExtensionAgent}.service \
 	      "$1"/usr/share/dbus-1/system.d/org.freedesktop.Malcontent{Web1,Timer1,Timer1.ExtensionAgent}.conf
 }
-install -Dm644 /work/package/etc/dpkg/dpkg.cfg.d/sb4edge-no-malcontent-daemons "$B/etc/dpkg/dpkg.cfg.d/sb4edge-no-malcontent-daemons"
 sb4edge_cleanup "$B"
 # brltty's udev rule has an invalid line (logged at every boot) and grabs USB-serial adapters; masked (no braille
 # display). The package stays: ubuntu-desktop-minimal depends on it.
-install -Dm644 /work/package/etc/udev/rules.d/85-brltty.rules "$B/etc/udev/rules.d/85-brltty.rules"
 # Variable refresh: kernel patch 0015 (msm AVR), enabled by msm.vrr=3 in package/etc/default/grub.d/60-sb4edge.cfg. It replaced the
 # 60/120 Hz AC/battery switcher (display/sb4edge-refresh, kept in the project but not installed).
 # USB-C power roles (omarchy's usbc helper). Verified on the 16" (third boot): both S2MM006 answer at 0x33 on
 # a84000/a9c000 with the documented registers, and the helper re-detects and powers devices.
-install -Dm755 /work/out/sb4edge-usbc "$B/usr/lib/sb4edge/sb4edge-usbc"
-install -Dm644 /work/package/usr/lib/systemd/system/sb4edge-usbc.service "$B/usr/lib/systemd/system/sb4edge-usbc.service"
 # Enabled (verified on the installed 16", 2026-11-15): without it a charger plugged in after boot is never
 # switched in (the S2MM006 waits for the host, as for EmuEc.sys on Windows), so the battery does not charge after
 # a replug; with it: "charger attached, input switch on", 20 V/3 A contract. It also sets retimer orientation
 # (SuperSpeed). Powered ports are left alone at start, so a USB-C boot stick keeps power.
 # Fan curve (EC fan target through samsung_galaxybook_kbd's hwmon), per performance mode (GNOME Power Mode),
 # with the CPU cap of Quiet. Enabled: without it the fan never runs.
-install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-fan "$B/usr/lib/sb4edge/sb4edge-fan"
-install -Dm644 /work/package/usr/lib/systemd/system/sb4edge-fan.service "$B/usr/lib/systemd/system/sb4edge-fan.service"
 mkdir -p "$B/etc/systemd/system/multi-user.target.wants"
-ln -sf /usr/lib/systemd/system/sb4edge-fan.service "$B/etc/systemd/system/multi-user.target.wants/sb4edge-fan.service"
-ln -sf /usr/lib/systemd/system/sb4edge-usbc.service "$B/etc/systemd/system/multi-user.target.wants/sb4edge-usbc.service"
 # Windows files (windows/): BitLocker partitions with a clear key (suspended / device encryption not yet bound
 # to an account) are opened at boot so Files lists the drive; others unlock in Files with the recovery key.
 # NTFS mounts use ntfs-3g only: it refuses read-write on a hibernated (Fast Startup) volume, ntfs3 does not.
 # Verified on the 16" (live, 2026-11-15): clear key -> /dev/mapper/bitlk-sda4, ntfs-3g mount of C:.
-install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-windows-unlock "$B/usr/lib/sb4edge/sb4edge-windows-unlock"
-install -Dm644 /work/package/usr/lib/systemd/system/sb4edge-windows-unlock.service "$B/usr/lib/systemd/system/sb4edge-windows-unlock.service"
-ln -sf /usr/lib/systemd/system/sb4edge-windows-unlock.service "$B/etc/systemd/system/multi-user.target.wants/sb4edge-windows-unlock.service"
-install -Dm644 /work/package/etc/udisks2/mount_options.conf "$B/etc/udisks2/mount_options.conf"
 # The Windows system drive (the NTFS volume with Windows/System32, found at boot) is mounted read-only so Linux can't
 # damage Windows by accident; GNOME Files' right-click menu offers "Unlock folder" (writable, after a password
 # prompt, remembered across reboots) and "Lock folder" on unlocked ones. ENABLED=no in
 # /etc/default/sb4edge-windows-mount mounts it the normal way. A BitLocker volume unlocked later in Files is normal.
-install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-windows-mount "$B/usr/lib/sb4edge/sb4edge-windows-mount"
-install -Dm644 /work/package/usr/lib/systemd/system/sb4edge-windows-mount.service "$B/usr/lib/systemd/system/sb4edge-windows-mount.service"
-ln -sf /usr/lib/systemd/system/sb4edge-windows-mount.service "$B/etc/systemd/system/multi-user.target.wants/sb4edge-windows-mount.service"
-install -Dm644 /work/package/usr/share/polkit-1/actions/org.sb4edge.windows-write.policy "$B/usr/share/polkit-1/actions/org.sb4edge.windows-write.policy"
-install -Dm644 /work/package/usr/share/nautilus-python/extensions/sb4edge-unlock-folder.py "$B/usr/share/nautilus-python/extensions/sb4edge-unlock-folder.py"
 # HDMI (display/g9): the port's RTD2171 converter only takes HBR2 x4 (17.28 Gbit/s). For the Samsung Odyssey
 # G95NC a hotplug helper loads an EDID with 5120x1440 @ 75 Hz while it is connected (cleared on unplug).
-install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-hdmi-edid "$B/usr/lib/sb4edge/sb4edge-hdmi-edid"
-install -Dm644 /work/package/usr/lib/sb4edge/make-g9-edid.py "$B/usr/lib/sb4edge/make-g9-edid.py"
-install -Dm644 /work/package/usr/lib/udev/rules.d/66-sb4edge-hdmi-edid.rules "$B/usr/lib/udev/rules.d/66-sb4edge-hdmi-edid.rules"
 # External monitor brightness (DDC/CI, verified on the Odyssey G95NC over HDMI, 2026-11-15): ddcutil (network packages
 # above), uaccess on msm's DP AUX I2C buses only (ddcutil's own rule matches PCI display adapters), and the GNOME
 # extension "Brightness control using ddcutil" (daitj/gnome-display-brightness-ddcutil, GPL-3.0, v59 from
 # extensions.gnome.org, GNOME 49-50) enabled by default: a slider per monitor in the system menu.
-install -Dm644 /work/package/usr/lib/udev/rules.d/70-sb4edge-ddc.rules "$B/usr/lib/udev/rules.d/70-sb4edge-ddc.rules"
 EXT=display-brightness-ddcutil@themightydeity.github.com
 mkdir -p "$B/usr/share/gnome-shell/extensions/$EXT"
 python3 -m zipfile -e "/work/overlay/gnome/$EXT.zip" "$B/usr/share/gnome-shell/extensions/$EXT"
@@ -300,22 +266,11 @@ chroot "$B" glib-compile-schemas "/usr/share/gnome-shell/extensions/$EXT/schemas
 chmod -R u=rwX,go=rX "$B/usr/share/gnome-shell/extensions/$EXT"
 # Extensions installed on the reference laptop (overlay/gnome/extensions/*.zip, hidetopbar-multimonitor with sb4edge
 # fixes), system-wide and enabled by 90-sb4edge-extensions.gschema.override.
-for Z in /work/overlay/gnome/extensions/*.zip; do
-	U=$(basename "$Z" .zip); X="$B/usr/share/gnome-shell/extensions/$U"
-	rm -rf "$X"; mkdir -p "$X"; python3 -m zipfile -e "$Z" "$X"
-	[ ! -d "$X/schemas" ] || chroot "$B" glib-compile-schemas "/usr/share/gnome-shell/extensions/$U/schemas"
-	chmod -R u=rwX,go=rX "$X"
-	grep -q "\"uuid\": *\"$U\"" "$X/metadata.json" || { echo "extension $U: uuid mismatch"; exit 1; }
-done
-install -Dm644 /work/package/usr/share/glib-2.0/schemas/90-sb4edge-extensions.gschema.override "$B/usr/share/glib-2.0/schemas/90-sb4edge-extensions.gschema.override"
 # authd (cloud/OIDC login) and USBGuard are not installed: Ubuntu's defaults made every login/unlock log "PAM service
 # gdm-authd was not found" and GNOME's USB protection "Failed to fetch USBGuard parameters".
-install -Dm644 /work/package/usr/share/glib-2.0/schemas/99_sb4edge.gschema.override "$B/usr/share/glib-2.0/schemas/99_sb4edge.gschema.override"
 # Ubuntu's bundled extensions: the dock kept handlers of docks destroyed by a monitor hotplug (hundreds of "already
 # disposed" stack traces per minute), AppIndicators threw at every screen lock. Patched here and after every update
 # of gnome-shell-ubuntu-extensions (apt hook).
-install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-dock-fix "$B/usr/lib/sb4edge/sb4edge-dock-fix"
-install -Dm644 /work/package/etc/apt/apt.conf.d/99-sb4edge-dock-fix "$B/etc/apt/apt.conf.d/99-sb4edge-dock-fix"
 chroot "$B" /usr/lib/sb4edge/sb4edge-dock-fix
 for f in ubuntu-dock@ubuntu.com/theming.js:sb4edge-dock-fix ubuntu-appindicators@ubuntu.com/settingsManager.js:sb4edge-appindicator-fix ubuntu-dock@ubuntu.com/docking.js:sb4edge-dock-edge-hover ubuntu-dock@ubuntu.com/docking.js:sb4edge-dock-unredirect; do
 	X="$B/usr/share/gnome-shell/extensions/${f%%:*}"; [ ! -f "$X" ] || grep -q "${f#*:}" "$X" || { echo "extension patch failed: $f"; exit 1; }
@@ -323,38 +278,22 @@ done
 # Keeps these GNOME fixes after package and release upgrades: re-runs the dock patches and the login-screen
 # fingerprint overlay, restores the PAM line, and adds a new GNOME Shell version to sb4edge's own extensions so a
 # GNOME upgrade doesn't silently disable them. After every dpkg run (apt hook) and at every boot before GDM.
-install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-gnome-persist "$B/usr/lib/sb4edge/sb4edge-gnome-persist"
-install -Dm644 /work/package/usr/lib/systemd/system/sb4edge-gnome-persist.service "$B/usr/lib/systemd/system/sb4edge-gnome-persist.service"
-install -Dm644 /work/package/etc/apt/apt.conf.d/99-sb4edge-gnome-persist "$B/etc/apt/apt.conf.d/99-sb4edge-gnome-persist"
 mkdir -p "$B/etc/systemd/system/graphical.target.wants"
-ln -sf /usr/lib/systemd/system/sb4edge-gnome-persist.service "$B/etc/systemd/system/graphical.target.wants/sb4edge-gnome-persist.service"
 chroot "$B" glib-compile-schemas /usr/share/glib-2.0/schemas
 # Panel and keyboard backlight kept across boots: at shutdown the login screen resets the brightness to the
 # value it cached at boot before systemd-backlight saves it, so every boot started at that value. A service records
 # the brightness while an unlocked user session is active; a systemd-backlight@ drop-in writes it back after the save.
-install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-backlight "$B/usr/lib/sb4edge/sb4edge-backlight"
-install -Dm644 /work/package/usr/lib/systemd/system/sb4edge-backlight.service "$B/usr/lib/systemd/system/sb4edge-backlight.service"
-install -Dm644 /work/package/usr/lib/systemd/system/systemd-backlight@.service.d/50-sb4edge-backlight.conf "$B/usr/lib/systemd/system/systemd-backlight@.service.d/50-sb4edge-backlight.conf"
-ln -sf /usr/lib/systemd/system/sb4edge-backlight.service "$B/etc/systemd/system/multi-user.target.wants/sb4edge-backlight.service"
 # The real cause (verified 2026-11-15): the login screen dims the panel when idle (idle-brightness 30% = 628/2047)
 # and a session started from it keeps that level. GDM compiles /usr/share/gdm/dconf at every start.
-install -Dm644 /work/package/usr/share/gdm/dconf/95-sb4edge-greeter "$B/usr/share/gdm/dconf/95-sb4edge-greeter"
 # Audio (sources in overlay/audio/SOURCE): ADSP topology, four-speaker WSA883x UCM linked under the card's long name
 # (DMI vendor-product-version-board) for both sizes, amps kept runtime-active, PipeWire upmix to the woofers.
-install -Dm644 /work/package/usr/lib/firmware/updates/qcom/x1e80100/X1E80100-GalaxyBook4Edge-tplg.bin "$B/usr/lib/firmware/updates/qcom/x1e80100/X1E80100-GalaxyBook4Edge-tplg.bin"
-install -Dm644 -t "$B/usr/share/alsa/ucm2/Samsung/GalaxyBook4Edge" /work/package/usr/share/alsa/ucm2/Samsung/GalaxyBook4Edge/*.conf
 mkdir -p "$B/usr/share/alsa/ucm2/conf.d/x1e80100"
 for n in NP960XMB_KB1US NP944XMA_MC1US; do
     ln -sf ../../Samsung/GalaxyBook4Edge/GalaxyBook4Edge.conf \
         "$B/usr/share/alsa/ucm2/conf.d/x1e80100/SAMSUNGELECTRONICSCO.LTD.-GalaxyBook4Edge-2.1-$n.conf"
 done
-install -Dm644 /work/package/usr/lib/udev/rules.d/62-sb4edge-wsa883x.rules "$B/usr/lib/udev/rules.d/62-sb4edge-wsa883x.rules"
-install -Dm644 /work/package/usr/share/pipewire/client.conf.d/50-sb4edge-upmix.conf "$B/usr/share/pipewire/client.conf.d/50-sb4edge-upmix.conf"
-install -Dm644 /work/package/usr/share/pipewire/client.conf.d/50-sb4edge-upmix.conf "$B/usr/share/pipewire/pipewire-pulse.conf.d/50-sb4edge-upmix.conf"
 # Internal mics: the VA capture graph only starts with 4 channels (51-sb4edge-mic.conf explains)
-install -Dm644 /work/package/usr/share/wireplumber/wireplumber.conf.d/51-sb4edge-mic.conf "$B/usr/share/wireplumber/wireplumber.conf.d/51-sb4edge-mic.conf"
 # Mic gain +32 dB (UCM HiFi.conf) and WebRTC noise suppression as the default input (the DMICs hiss at that gain)
-install -Dm644 /work/package/usr/share/pipewire/pipewire.conf.d/60-sb4edge-mic-ns.conf "$B/usr/share/pipewire/pipewire.conf.d/60-sb4edge-mic-ns.conf"
 # Fluence (fluence/NOTES.md): "Microphone (Fluence)", the default input. Topology MultiMedia8 runs Samsung's mic EQ +
 # Qualcomm Fluence NN noise suppression on the ADSP with Samsung's calibration (kernel patch 0013); the DSP fetches the
 # Fluence modules from the Windows ADSP package through adsprpcd (quic/fastrpc) in sb4edge-fluence.service.
@@ -366,15 +305,9 @@ install -Dm755 "$FB/sbin/adsprpcd" "$FD/adsprpcd"
 mkdir -p "$FD/lib" "$FD/adsp"
 cp -a "$FB"/lib/libadsprpc.so* "$FB"/lib/libadsp_default_listener.so* "$FD/lib/"
 cp -a "$WADSP"/. "$FD/adsp/"
-install -m644 /work/package/usr/lib/sb4edge/fluence/README "$FD/README"
-install -Dm644 /work/package/usr/lib/systemd/system/sb4edge-fluence.service "$B/usr/lib/systemd/system/sb4edge-fluence.service"
-ln -sf /usr/lib/systemd/system/sb4edge-fluence.service "$B/etc/systemd/system/multi-user.target.wants/sb4edge-fluence.service"
 # The PipeWire source is added after the card is up by a user service (an ALSA node in pipewire.conf.d is opened at
 # daemon start, before the card exists, and its failure kills PipeWire: the desktop portal then hangs every app).
-install -m755 /work/package/usr/lib/sb4edge/fluence/sb4edge-fluence-source "$FD/sb4edge-fluence-source"
-install -Dm644 /work/package/usr/lib/systemd/user/sb4edge-fluence-source.service "$B/usr/lib/systemd/user/sb4edge-fluence-source.service"
 mkdir -p "$B/etc/systemd/user/pipewire.service.wants"
-ln -sf /usr/lib/systemd/user/sb4edge-fluence-source.service "$B/etc/systemd/user/pipewire.service.wants/sb4edge-fluence-source.service"
 rm -f "$B/usr/share/pipewire/pipewire.conf.d/61-sb4edge-fluence.conf"
 # Ambient light sensor: VEML3328 behind the ADSP (Qualcomm SSC), data type "color". The ADSP sensors
 # domain reads/writes its registry through adsprpcd sensorspd (sb4edge-sensors.service; the firmware asserts and takes
@@ -384,31 +317,17 @@ QS=/usr/share/qcom/x1e80100/Samsung/galaxy-book4-edge-16
 [ -s /work/sensors/qcom-root/sensors/sns_reg.conf ] || { echo "sensor registry/config (sensors/qcom-root) missing"; exit 1; }
 mkdir -p "$B$QS"; cp -a /work/sensors/qcom-root/sensors /work/sensors/qcom-root/socinfo "$B$QS/"
 chown -R 0:0 "$B$QS"; chmod -R u=rwX,go=rX "$B$QS"
-install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-sensors-setup "$B/usr/lib/sb4edge/sb4edge-sensors-setup"
-install -Dm644 /work/package/usr/lib/systemd/system/sb4edge-sensors.service "$B/usr/lib/systemd/system/sb4edge-sensors.service"
-ln -sf /usr/lib/systemd/system/sb4edge-sensors.service "$B/etc/systemd/system/multi-user.target.wants/sb4edge-sensors.service"
-install -Dm644 /work/package/usr/lib/tmpfiles.d/sb4edge-sensors.conf "$B/usr/lib/tmpfiles.d/sb4edge-sensors.conf"
 ln -sf /dev/null "$B/etc/systemd/system/hexagonrpcd.service"   # read-only file service: crashes the sensors domain
 SS=/work/out/ssc/root
 [ -x "$SS/usr/libexec/iio-sensor-proxy" ] || { echo "out/ssc missing (run build-ssc.sh)"; exit 1; }
 install -Dm644 "$SS/usr/lib/aarch64-linux-gnu/libssc.so.2" "$B/usr/lib/sb4edge/ssc/libssc.so.2"
 install -m755 "$SS/usr/libexec/iio-sensor-proxy" "$SS/usr/bin/ssccli" "$B/usr/lib/sb4edge/ssc/"
-install -Dm644 /work/package/usr/lib/systemd/system/iio-sensor-proxy.service.d/sb4edge.conf "$B/usr/lib/systemd/system/iio-sensor-proxy.service.d/sb4edge.conf"
-install -Dm644 /work/package/usr/lib/udev/rules.d/81-sb4edge-ssc-light.rules "$B/usr/lib/udev/rules.d/81-sb4edge-ssc-light.rules"
-install -Dm755 /work/package/usr/lib/sb4edge/sb4edge-kbd-ambient "$B/usr/lib/sb4edge/sb4edge-kbd-ambient"
-install -Dm644 /work/package/usr/lib/systemd/user/sb4edge-kbd-ambient.service "$B/usr/lib/systemd/user/sb4edge-kbd-ambient.service"
 mkdir -p "$B/etc/systemd/user/graphical-session.target.wants"
-ln -sf /usr/lib/systemd/user/sb4edge-kbd-ambient.service "$B/etc/systemd/user/graphical-session.target.wants/sb4edge-kbd-ambient.service"
 # rEFInd boot menu for the installed system (refind/): sb4edge-refind.service copies it to the internal EFI partition
 # and keeps it first in the boot order; GRUB's own menu is hidden and Windows detection is left to rEFInd.
 RD="$B/usr/lib/sb4edge/refind"; rm -rf /iso/rxi; mkdir -p /iso/rxi; dpkg-deb -x /work/refind/refind_*_arm64.deb /iso/rxi
 install -Dm644 /iso/rxi/usr/share/refind/refind/refind_aa64.efi "$RD/refind_aa64.efi"
-install -m644 /work/package/usr/lib/sb4edge/refind/refind.conf "$RD/refind.conf"
 mkdir -p "$RD/themes"; cp -r /work/refind/theme/sb4edge "$RD/themes/"
-install -m755 /work/package/usr/lib/sb4edge/refind/sb4edge-refind-install "$RD/sb4edge-refind-install"
-install -Dm644 /work/package/usr/lib/systemd/system/sb4edge-refind.service "$B/usr/lib/systemd/system/sb4edge-refind.service"
-ln -sf /usr/lib/systemd/system/sb4edge-refind.service "$B/etc/systemd/system/multi-user.target.wants/sb4edge-refind.service"
-install -Dm644 /work/package/etc/default/grub.d/zz-sb4edge-refind.cfg "$B/etc/default/grub.d/zz-sb4edge-refind.cfg"
 log "wrap kernel with stubble (ukify runs in the build container)"
 I="$B/boot/vmlinuz-$KVER"
 DTB="$B/usr/lib/linux-image-$KVER/qcom/x1e84100-samsung-galaxy-book4-edge-16.dtb"
@@ -499,11 +418,13 @@ grep -q pam_fprintd.so /etc/pam.d/common-auth
 # each delete the other's. sb4edge-fingerprint-import gives a Linux user a finger enrolled in Windows Hello once that
 # user touches the sensor with it (the chip's prints carry no owner). At boot and login it only reports new prints,
 # unless AUTO_IMPORT=yes in /etc/default/sb4edge-fingerprint (touch-free, single-user laptops only).
-install -Dm755 /work/package/usr/sbin/sb4edge-fingerprint-import $M/usr/sbin/sb4edge-fingerprint-import
-install -Dm644 /work/package/etc/default/sb4edge-fingerprint $M/etc/default/sb4edge-fingerprint
-install -Dm644 /work/package/usr/lib/systemd/system/sb4edge-fingerprint-import.service $M/usr/lib/systemd/system/sb4edge-fingerprint-import.service
-ln -sf /usr/lib/systemd/system/sb4edge-fingerprint-import.service $M/etc/systemd/system/multi-user.target.wants/sb4edge-fingerprint-import.service
-install -Dm644 /work/package/usr/share/pam-configs/sb4edge-fingerprint $M/usr/share/pam-configs/sb4edge-fingerprint
+# Fingerprint and camera files: sb4edge-tweaks-standard (package-standard/), next to the rebuilt libfprint and
+# libcamera it depends on. Its postinst enables the import service, adds the PAM line and runs sb4edge-gnome-persist.
+set -- /work/out/sb4edge-tweaks-standard_*_all.deb
+[ $# = 1 ] && [ -f "$1" ] || { echo "out/: expected exactly one sb4edge-tweaks-standard_*_all.deb (./build.sh tweaks)"; exit 1; }
+mkdir -p $M/tmp/tw; cp "$1" $M/tmp/tw/
+chroot $M /bin/bash -euxc 'DEBIAN_FRONTEND=noninteractive dpkg -i --force-confnew /tmp/tw/sb4edge-tweaks-standard_*_all.deb; rm -rf /tmp/tw
+dpkg-query -W -f="\${Status}" sb4edge-tweaks-standard | grep -q "ok installed"'
 chroot $M env DEBIAN_FRONTEND=noninteractive pam-auth-update --enable sb4edge-fingerprint
 grep -q sb4edge-fingerprint-import $M/etc/pam.d/common-session
 # Fingerprint login straight from the GDM user chooser: sb4edge-fp-identify (root, D-Bus activated) verifies the
@@ -511,16 +432,8 @@ grep -q sb4edge-fingerprint-import $M/etc/pam.d/common-session
 # built by sb4edge-gdm-fp-overlay, loaded only by the greeter's shell) selects the matching user, and the
 # GDM login (gdm-password, which on Ubuntu also does the fingerprint check) accepts that fresh one-time match
 # (sb4edge-fp-token), so one touch logs in.
-for f in sb4edge-fp-identify sb4edge-fp-token sb4edge-gdm-fp-overlay; do install -Dm755 /work/package/usr/lib/sb4edge/$f $M/usr/lib/sb4edge/$f; done
-install -Dm644 /work/package/usr/share/dbus-1/system.d/org.sb4edge.FingerprintIdentify.conf $M/usr/share/dbus-1/system.d/org.sb4edge.FingerprintIdentify.conf
-install -Dm644 /work/package/usr/share/dbus-1/system-services/org.sb4edge.FingerprintIdentify.service $M/usr/share/dbus-1/system-services/org.sb4edge.FingerprintIdentify.service
-install -Dm644 /work/package/usr/lib/systemd/system/sb4edge-fp-identify.service $M/usr/lib/systemd/system/sb4edge-fp-identify.service
-install -Dm644 /work/package/usr/lib/systemd/user/org.gnome.Shell@gdm.service.d/sb4edge-fp.conf "$M/usr/lib/systemd/user/org.gnome.Shell@gdm.service.d/sb4edge-fp.conf"
 chroot $M /usr/lib/sb4edge/sb4edge-gnome-persist
 for f in gdm-password gdm-fingerprint; do grep -q sb4edge-fp-token $M/etc/pam.d/$f || { echo "$f: user-chooser token line missing"; exit 1; }; done
-install -Dm644 /work/package/usr/share/libcamera/ipa/simple/ov02c10.yaml $M/usr/share/libcamera/ipa/simple/ov02c10.yaml
-install -Dm644 /work/package/usr/share/libcamera/configuration.yaml $M/usr/share/libcamera/configuration.yaml
-install -Dm644 /work/package/usr/share/wireplumber/wireplumber.conf.d/52-sb4edge-hide-raw-camss.conf $M/usr/share/wireplumber/wireplumber.conf.d/52-sb4edge-hide-raw-camss.conf
 # Snapshot records VP8 with GStreamer's "Profile Realtime" preset, which leaves vp8enc at its 256 kbit/s default
 # (unwatchably blocky at 1080p). Divert the stock preset file and add 8 Mbit/s VBR + 4 threads to that profile
 # (measured 32.6 fps at 1080p from the camera, no backlog).

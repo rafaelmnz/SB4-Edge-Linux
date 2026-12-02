@@ -8,7 +8,10 @@
 set -u
 cd "$(dirname "$0")/.."
 verbose=; [ "${1:-}" = -v ] && verbose=1
-PKG=sb4edge-tweaks
+# sb4edge-tweaks everywhere; sb4edge-tweaks-standard where the extended install's rebuilt libfprint is.
+PKGS=sb4edge-tweaks
+dpkg-query -W -f='${Version}' libfprint-2-2 2>/dev/null | grep -q sb4edge && PKGS="$PKGS sb4edge-tweaks-standard"
+SRCS="package package-standard debian-tweaks debian-tweaks-standard build-tweaks.sh overlay/gnome/extensions"
 problems=0
 reported=" "
 say() { printf '%s\n' "$*"; }
@@ -16,22 +19,24 @@ bad() { problems=$((problems + 1)); printf '  DRIFT  %s\n' "$*"; }
 seen() { case $reported in *" $1 "*) return 0 ;; esac; return 1; }
 info() { printf '  note   %s\n' "$*"; }
 
-say "== Package"
-inst=$(dpkg-query -W -f='${db:Status-Abbrev}${Version}' "$PKG" 2>/dev/null || true)
-case $inst in
-ii*)	iv=${inst#ii }; iv=${iv# }
-	rv=0.$(git log -1 --format=%cd --date=format:%Y%m%d.%H%M -- package debian-tweaks build-tweaks.sh)
-	if dpkg --compare-versions "$iv" lt "$rv"; then
-		bad "$PKG $iv is installed, package/ has changes up to $rv: ./build-tweaks.sh, then sudo apt install ./out/${PKG}_${rv}_arm64.deb"
-	else
-		say "  ok     $PKG $iv installed (package/ last changed: $rv)"
-	fi
-	git diff --quiet HEAD -- package debian-tweaks || info "package/ or debian-tweaks/ has uncommitted changes"
-	;;
-*)	bad "$PKG is not installed (state: ${inst:-none})"; ;;
-esac
+say "== Packages"
+rv=0.$(git log -1 --format=%cd --date=format:%Y%m%d.%H%M -- $SRCS)
+ok_pkgs=
+for PKG in $PKGS; do
+	inst=$(dpkg-query -W -f='${db:Status-Abbrev}${Version}' "$PKG" 2>/dev/null || true)
+	case $inst in
+	ii*)	iv=${inst#ii }; iv=${iv# }; ok_pkgs="$ok_pkgs $PKG"
+		if dpkg --compare-versions "$iv" lt "$rv"; then
+			bad "$PKG $iv is installed, the repo has changes up to $rv: ./build-tweaks.sh, then sudo apt install ./out/sb4edge-tweaks*_${rv}_*.deb"
+		else
+			say "  ok     $PKG $iv installed (repo last changed: $rv)"
+		fi ;;
+	*)	bad "$PKG is not installed (state: ${inst:-none})" ;;
+	esac
+done
+git diff --quiet HEAD -- $SRCS || info "the package sources have uncommitted changes"
 
-if [ "${inst#ii}" != "$inst" ]; then
+if [ -n "$ok_pkgs" ]; then
 	say "== Installed files (dpkg --verify)"
 	n=0
 	while read -r flags type path; do
@@ -39,7 +44,7 @@ if [ "${inst#ii}" != "$inst" ]; then
 		[ -z "$path" ] && { path=$type; type=; }
 		if [ "$type" = c ]; then info "your edit: $path"; else bad "changed or missing: $path ($flags)"; fi
 		n=$((n + 1))
-	done < <(dpkg --verify "$PKG" 2>/dev/null)
+	done < <(for PKG in $ok_pkgs; do dpkg --verify "$PKG" 2>/dev/null; done)
 	[ $n -gt 0 ] || say "  ok     every packaged file is as installed"
 
 	say "== Overrides of packaged files"
@@ -62,8 +67,9 @@ if [ "${inst#ii}" != "$inst" ]; then
 		if [ "${f#/usr/lib/systemd/user/}" != "$f" ] && [ -e "$HOME/.config/systemd/user/${f#/usr/lib/systemd/user/}" ]; then
 			bad "~/.config/systemd/user/${f#/usr/lib/systemd/user/} overrides the packaged $f"; n=$((n + 1))
 		fi
-	done < <(dpkg -L "$PKG" | while read -r p; do [ -f "$p" ] && echo "$p"; done)
-	for x in /usr/share/gnome-shell/extensions/*sb4edge*; do
+	done < <(for PKG in $ok_pkgs; do dpkg -L "$PKG"; done | while read -r p; do [ -f "$p" ] && echo "$p"; done)
+	for x in /usr/share/gnome-shell/extensions/*; do
+		dpkg-query -S "$x" 2>/dev/null | grep -q '^sb4edge-tweaks' || continue
 		u=$HOME/.local/share/gnome-shell/extensions/${x##*/}
 		[ -e "$u" ] && { bad "~/.local/share/gnome-shell/extensions/${x##*/} overrides the system-wide copy"; n=$((n + 1)); }
 	done
@@ -86,7 +92,7 @@ if [ "${inst#ii}" != "$inst" ]; then
 
 	say "== dpkg leftovers"
 	n=0
-	for c in $(dpkg-query --control-show "$PKG" conffiles 2>/dev/null | awk '{print $1}'); do
+	for c in $(for PKG in $ok_pkgs; do dpkg-query --control-show "$PKG" conffiles 2>/dev/null; done | awk '{print $1}'); do
 		for s in dpkg-dist dpkg-old dpkg-new; do
 			[ -e "$c.$s" ] && { bad "$c.$s (compare with $c, keep one, delete the other)"; n=$((n + 1)); }
 		done

@@ -112,7 +112,10 @@ if [ -n "$running" ]; then
 	done
 fi
 glib-compile-schemas /usr/share/glib-2.0/schemas 2>/dev/null || true
-command -v pam-auth-update >/dev/null && pam-auth-update --package || true
+for u in @EXTENSIONS@; do
+	S=/usr/share/gnome-shell/extensions/$u/schemas
+	[ ! -d "$S" ] || glib-compile-schemas "$S" 2>/dev/null || say "could not compile the settings of extension $u"
+done
 
 # 5. Boot: GRUB menu and initramfs when their inputs changed (first install: only remember them; the files were
 #    already in place before the package).
