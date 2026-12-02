@@ -15,7 +15,10 @@ sum() { for f in "$@"; do [ -e "$f" ] && sha256sum "$f"; done 2>/dev/null | sha2
 #    file after the path changes, otherwise move them aside so nothing is lost.
 # Old -> new paths (from legacy-paths) as a sed script, so a file that only names a moved file counts as unchanged.
 MAP=$(mktemp); trap 'rm -f "$MAP"' EXIT
-grep -v '^#' "$D/legacy-paths" | while IFS='	' read -r old new; do [ -n "$old" ] && [ "$new" != - ] && printf 's#%s#%s#g\n' "$old" "$new"; done > "$MAP"
+# (if, not &&: a loop whose last line ends in a false && list fails the pipeline, and set -e stops postinst)
+grep -v '^#' "$D/legacy-paths" | while IFS='	' read -r old new; do
+	if [ -n "$old" ] && [ "$new" != - ]; then printf 's#%s#%s#g\n' "$old" "$new"; fi
+done > "$MAP"
 echo 's#\.\./sb4edge-#/usr/lib/systemd/system/sb4edge-#g' >> "$MAP"
 norm() { sed -f "$MAP" "$1"; }
 # Text files that differ only in comments count as the same (older copies often have older comments).
