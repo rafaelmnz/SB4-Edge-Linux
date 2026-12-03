@@ -152,6 +152,7 @@ emb SGBAT out/samsung_galaxybook_battery.ko
 emb SGBAT3 "$OMOD/samsung_galaxybook_battery.ko"
 emb SGKBD out/samsung_galaxybook_kbd.ko
 emb GB4E out/gb4e_typec.ko
+emb ICCH out/icc_hold.ko
 emb LIDP patches/gnome-control-center/sb4edge-lid-close.patch
 cat <<'EOF'
 
@@ -272,7 +273,7 @@ KI="$here/linux-image-${KREL}_${KVER}_arm64.deb" KH="$here/linux-headers-${KREL}
 if [ "$kv" = "$KVER" ]; then
 	echo "up to date: kernel $KREL $KVER"
 elif [ -f "$KI" ]; then
-	for m in SGBAT:samsung_galaxybook_battery SGKBD:samsung_galaxybook_kbd GB4E:gb4e_typec NPU:sb4_cdsp_stats; do
+	for m in SGBAT:samsung_galaxybook_battery SGKBD:samsung_galaxybook_kbd GB4E:gb4e_typec NPU:sb4_cdsp_stats ICCH:icc_hold; do
 		mkdir -p "/usr/lib/modules/$KREL/updates"; extract "${m%%:*}" "/usr/lib/modules/$KREL/updates/${m#*:}.ko"
 	done
 	h=; [ -f "$KH" ] && h=$KH
