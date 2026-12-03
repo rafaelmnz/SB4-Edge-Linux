@@ -30,4 +30,9 @@ $G apply /work/patches/kernel/0013-ASoC-qcom-q6apm-propagate-graph-open-errors.p
 $G apply /work/patches/kernel/0014-wifi-ath12k-create-device-debugfs-once.patch
 # The shared eDP HPD pin state now supplies bias-disable. Keep the board's pull-down.
 $G apply /work/patches/kernel/0015-arm64-dts-qcom-fix-sb4edge-edp-hpd-bias.patch
+# Deep sleep at EL1 (Gunyah), from github.com/n1c0la84/book4-edge-linux (Galaxy Book4 Edge 14", reached cxsd ~100 %
+# at EL1): a "system-sleep-only" domain idle state; SS1 for runtime idle with DRIPS only in system suspend (DRIPS
+# from runtime idle confuses TrustZone); and a far virtual-timer deadline on idle CPUs, without which Gunyah never
+# lets the CPUs power down in s2idle. 0016 rebased on 7.4-rc5 (one hunk in genpd_parse_state).
+for p in /work/patches/kernel/00{16,17,18}-*.patch; do $G apply "$p"; done
 $G log --oneline -4
