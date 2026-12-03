@@ -1,0 +1,14 @@
+[Unit]
+Description=Allow CX collapse but not AOSS sleep in suspend (Samsung Galaxy Book4 Edge)
+Documentation=file:///usr/share/doc/sb4edge-tweaks/
+# AOSS sleep (XO shutdown) hard-resets X1E laptops about an hour after boot (Galaxy Book4 Edge 14", Vivobook S15);
+# CX collapse and DDR self-refresh stay allowed. The AOSS keeps the request until the next boot.
+ConditionPathExists=/sys/kernel/debug/qcom_aoss/prevent_aoss_sleep
+After=sys-kernel-debug.mount
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'echo 1 > /sys/kernel/debug/qcom_aoss/prevent_aoss_sleep'
+
+[Install]
+WantedBy=multi-user.target

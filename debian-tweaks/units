@@ -1,5 +1,6 @@
 # Units enabled when the package is first installed (deb-systemd-helper: a unit you disable stays disabled).
 # <system|user> <unit>
+system sb4edge-aoss-cxsd-only.service
 system sb4edge-backlight.service
 system sb4edge-bt-addr.service
 system sb4edge-fan.service
