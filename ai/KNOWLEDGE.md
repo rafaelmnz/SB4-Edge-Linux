@@ -312,7 +312,10 @@ implemented but not tested on hardware; **[open]** not solved.
   picks it up as the default).
 - Installer: "Install alongside Windows" works once C: is shrunk in Windows (the installer cannot resize BitLocker).
   A leftover `/cdrom` directory in the squashfs crashed the installer (configure_apt) - remove it after remastering.
-- Kernel parameters `clk_ignore_unused pd_ignore_unused` are required: without them xhci-hcd.4.auto fails to probe
+- Kernel parameters `clk_ignore_unused pd_ignore_unused` are NOT needed since kernel 7.4rc5-2 (2026-12-03; removed in
+  `zz-sb4edge-kernel.cfg`): the board left USB MP port 1's PHY unused, so the xHCI reset timed out once its boot clocks
+  were gated (patch 0027 gives it the PHY); and gcc/gpucc/interconnects now reach sync_state (GMU driver, crypto node
+  off). Before that they were required: without them xhci-hcd.4.auto fails to probe
   (-110) and idle power does not improve (5.12 vs 4.99 W) [verified]. `mem_sleep_default=s2idle` (7.4-rc4 also offers deep, which returns immediately on
   this machine). `sb4edge-hdmi-sleep-guard` keeps the laptop from suspending with an HDMI adapter attached, since
   unplugging it during/after sleep crashed the machine.
@@ -336,6 +339,16 @@ implemented but not tested on hardware; **[open]** not solved.
   ~106/s in every case with it running, even with no sb4edge daemon on it: firmware or kernel clients, not the cause.
   The PCIe "Timeout waiting for L2 entry" is a warning only: `dw_pcie_suspend_noirq` still stops the link and powers
   the host off.
+- **Deep sleep, state of 2026-12-03** [verified overnight]: kernel 7.4rc5-2 = 7.4-rc5 + patches 0016-0018 (genpd
+  `system-sleep-only`, SS1 for runtime idle + DRIPS for suspend only, far virtual-timer deadline on idle CPUs under
+  Gunyah) and 0019-0027 (GMU driver v2 series so gcc/gpucc reach sync_state, crypto node off because CRYPTO_DEV_QCE is
+  BROKEN, USB MP port-1 PHY). No `fw_devlink.sync_state=timeout` and no ignore_unused needed: every `state_synced` is 1.
+  `icc_hold` on the UFS node (tag 3, `ref_clk`) is required once providers sync, or the UFS PHY fails on resume (hard
+  reset); AOSS sleep is blocked (`sb4edge-aoss-cxsd-only`). Result: `apss` ~96 %, `ddr` ~97 % of a 372 min closed-lid
+  sleep, 1.90 W (was 2.53 W). `cxsd`/`aosd` still 0; the ADSP wakes ~11/s in suspend (110/s before), even with no
+  sb4edge daemon on it. Unloading pmic_glink live hard-resets the laptop; unloading audio piecemeal leaves the LPASS
+  macros loaded and makes things worse (ADSP 107/s, no apss/ddr sleep). Windows' ADSP firmware is the same build as
+  ours (ADSP.HT.5.9-00806); Windows has a newer CDSP (CDSP.HT.2.9.c1-00087, ours 00078), not tried.
 - `modprobe.blacklist=qcom_q6v5_pas` does not keep the ADSP off (the module loads from the initramfs);
   `module_blacklist=` does. The PMIC RTC has no alarm, so `rtcwake` cannot end a test sleep: wake it by hand.
 - Without `pd_ignore_unused`, xhci-hcd.4 (a400000.usb) fails to probe and the next suspend oopses in

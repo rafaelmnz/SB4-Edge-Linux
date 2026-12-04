@@ -189,6 +189,8 @@ install -Dm644 /work/out/samsung_galaxybook_kbd.ko "$B/usr/lib/modules/$KVER/upd
 # orientation/mode. Hubs kept awake (usbcore is built in): udev rule + cmdline for the installed system.
 install -Dm644 /work/out/gb4e_typec.ko "$B/usr/lib/modules/$KVER/updates/gb4e_typec.ko"
 install -Dm644 /work/out/sb4_cdsp_stats.ko "$B/usr/lib/modules/$KVER/updates/sb4_cdsp_stats.ko"
+# UFS disk hold across suspend (extra/icc-hold, loaded with options from package/usr/lib/modprobe.d/sb4edge-ufs-hold.conf).
+install -Dm644 /work/out/icc_hold.ko "$B/usr/lib/modules/$KVER/updates/icc_hold.ko"
 # Sleep: s2idle (deep returns at once on X1E), and no suspend while an HDMI/USB-C monitor is
 # connected (the msm DP bridge does not come back after s2idle and GNOME freezes). The newest -sb4edge kernel stays
 # GRUB's default even when the archive brings a newer Ubuntu kernel.
