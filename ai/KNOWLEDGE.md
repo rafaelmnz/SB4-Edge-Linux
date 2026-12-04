@@ -168,6 +168,12 @@ implemented but not tested on hardware; **[open]** not solved.
 - GPU: Adreno X1-85 with Mesa 26.2.6: OpenGL 4.6, OpenGL ES 3.2, Vulkan 1.4 (turnip, conformant) [verified].
   Mesa 26.3.0 benchmarked against it (glmark2/vkmark): not faster (equal at native resolution, lower at 800x600),
   same API versions; the ISO keeps Ubuntu's 26.2.6.
+- **Mesa main needs `-Dgles1=enabled`** [verified 2026-12-04, Mesa main `88cac0c`]: built with Ubuntu's
+  `-Dgles1=disabled`, Mesa main leaves `EGL_OPENGL_ES_BIT` off every EGL config (26.2.6 with the same flag still set
+  it). `eglChooseConfig` without `EGL_RENDERABLE_TYPE` (default: that bit) then returns 0 configs, which is how GTK3's
+  GtkGLArea asks on Wayland: Flutter apps (RustDesk) opened transparent windows ("Failed to initialize GLArea: No
+  available configurations for the given pixel format"). `build-media.sh` switches GLES 1 on; GTK3's request then
+  gets 45 configs (15 with alpha).
 - Browsers: Firefox can use V4L2-M2M through the system libavcodec (Mozilla bug 1833354) - untested here; the
   Nightly build tested lacks its v4l2test probe helper.
 

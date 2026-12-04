@@ -1265,3 +1265,21 @@ in each user's gtk.css and /etc/skel,
   and 4K HEVC Main 10 at 212 fps, `hevc_vaapi` encodes; GStreamer loads 269 plugins with none blacklisted; Firefox
   Nightly's RDD process loads `qcom_drv_video.so` and holds the Iris decoder during 4K H.264 playback (~9 % of one core
   for all Firefox processes).
+
+## 2026-12-04 Mesa main: GLES 1 back on (empty GTK3 GL windows)
+
+- After the Mesa main build (`8f279bb`) went in, every RustDesk window opened transparent. Its log: "Failed to
+  initialize GLArea: No available configurations for the given pixel format", also with `LIBGL_ALWAYS_SOFTWARE=1`;
+  with `GDK_BACKEND=x11` (GLX through Xwayland) it drew normally.
+- An EGL test on Wayland (ctypes, `eglChooseConfig` with GTK 3.24's attributes: window, RGB buffer, R/G/B >= 1, alpha 0
+  or 1, no `EGL_RENDERABLE_TYPE`) returned 0 configs; with `EGL_RENDERABLE_TYPE` = ES2 or ES3, 105. The default of
+  that attribute is `EGL_OPENGL_ES_BIT` (GLES 1), and asking for it explicitly also returned 0.
+- Cause: Ubuntu's packaging builds Mesa with `-Dgles1=disabled`. Mesa 26.2.6 built that way still advertised GLES 1
+  in its EGL configs; Mesa main sets `EGL_OPENGL_ES_BIT` only when the screen reports a GLES 1 version
+  (`max_gl_es1_version` in `dri_util.c`), which it no longer does without GLES 1 built in. The upstream commit was not
+  identified (the build checkout is shallow).
+- Fix: `build-media.sh` replaces `-Dgles1=disabled` with `-Dgles1=enabled` in Mesa's `debian/rules`. Rebuilt from Mesa
+  main `88cac0c` and installed on the laptop (the 7 Mesa packages it has): GTK3's request gets 45 configs (15 with
+  alpha), GLES 1 explicitly 45, and RustDesk starts on Wayland without the GLArea error. The packaging needed no other
+  change.
+- The release tarball `sb4edge-media_<date>_arm64.tar` must be made again from `out/media` to carry this Mesa.

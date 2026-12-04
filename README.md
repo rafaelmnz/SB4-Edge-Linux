@@ -93,7 +93,8 @@ now sleep, but the chip's main power rail never collapses yet (under investigati
   each built with Ubuntu's own Debian packaging (Ubuntu's patches are kept where upstream does not have them yet) as
   `+sb4edge` versions in `out/media/`. Same library versions (sonames) as Ubuntu's, so the rest of Ubuntu keeps
   working on top of them; `/etc/apt/preferences.d/sb4edge-media` (in `sb4edge-tweaks`) keeps them installed when
-  Ubuntu publishes its own builds. Rebuild any time for newer commits (`REF_FFMPEG=`, `REF_GSTREAMER=`, `REF_MESA=`,
+  Ubuntu publishes its own builds. Mesa is built with GLES 1 on (Ubuntu turns it off): without it, Mesa main offers
+  no EGL config to GTK3 apps that draw with GL (Flutter apps such as RustDesk opened empty windows). Rebuild any time for newer commits (`REF_FFMPEG=`, `REF_GSTREAMER=`, `REF_MESA=`,
   `REF_QCOM_VA=` pick other refs).
 - **NPU load** (`extra/sb4-cdsp-stats`): a read-only module reads the Hexagon compute DSP's own load statistics from
   shared memory (never wakes the DSP) for Resources.

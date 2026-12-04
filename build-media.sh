@@ -211,6 +211,11 @@ mesa() {
 	# Ubuntu's 26.2 packaging vs. main: the separate anti-lag Vulkan layer is gone (RADV implements
 	# VK_AMD_anti_lag itself since 26.3)
 	grep -q "'anti-lag'" meson.options || sed -i 's/VULKAN_LAYERS += anti-lag /VULKAN_LAYERS += /' debian/rules
+	# Ubuntu builds without GLES 1 (-Dgles1=disabled). Mesa main then leaves EGL_OPENGL_ES_BIT off every EGL config,
+	# and eglChooseConfig without EGL_RENDERABLE_TYPE (whose default is that bit) finds nothing: GTK3's GtkGLArea on
+	# Wayland asks that way, so Flutter apps such as RustDesk opened empty, transparent windows. Keep GLES 1 on.
+	sed -i 's/-Dgles1=disabled/-Dgles1=enabled/' debian/rules
+	grep -q -- '-Dgles1=enabled' debian/rules
 	# main needs venus-protocol 1.1.3 (virtio Vulkan driver), which Ubuntu does not package yet: let meson fetch the
 	# subprojects it needs at the revisions pinned in subprojects/*.wrap. Without a wrap for libarchive (optional,
 	# only for freedreno's developer tools) it stays off as in Ubuntu's build instead of being bundled.
