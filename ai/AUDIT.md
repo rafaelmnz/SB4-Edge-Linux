@@ -48,6 +48,7 @@ repository at the commit named in its header.
 | Secure Boot | `README.md`, `INSTALL.md` | Must be off (unsigned kernel). Stated openly; alternatives welcome. |
 | Wi-Fi helpers | `package/usr/lib/sb4edge/sb4edge-wifi-country`, `sb4edge-wifi-country.sleep`, `80-sb4edge-wifi-country.rules` | Run as root from udev and after resume; they source `/etc/default/sb4edge-wifi` (root-owned) and pass only a two-letter `COUNTRY` (checked with a `[A-Z][A-Z]` pattern) to `iw reg set`. |
 | Root services | `overlay/**/*.service`, `extra/usbc/usbc.c` | Services that run as root and talk to I2C devices or the EC. |
+| Suspend power helpers | `extra/icc-hold/icc_hold.c`, `package/usr/lib/modprobe.d/sb4edge-ufs-hold.conf`, `package/usr/lib/systemd/system/sb4edge-aoss-cxsd-only.service` | `icc_hold` (out-of-tree, from the Galaxy Book4 Edge 14" project) takes the UFS node's interconnect paths and `ref_clk` and holds them until unloaded; its node path comes only from the modprobe option. The oneshot root service writes `1` to the debugfs file `qcom_aoss/prevent_aoss_sleep` (a fixed AOSS QMP message). Check that neither takes input from users. |
 | Third-party binaries | `fw/`, `windows-files/`, `sensors/qcom-root`, `fluence/` | Firmware and configuration extracted from Samsung/Qualcomm Windows driver packages. Not built here; listed by hash in the manifest. |
 
 ## What has been tested, and how
