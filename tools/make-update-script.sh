@@ -132,6 +132,11 @@ cat <<EOF
 #     /usr/lib/systemd/system. Old copies are removed, or moved to /var/lib/sb4edge/legacy/ if you had changed them.
 #     Your settings in /etc (e.g. /etc/default/sb4edge-wifi) are kept. The fingerprint and camera files come as
 #     sb4edge-tweaks-standard (extended install only), the GNOME extensions with sb4edge-tweaks.
+# 2026-12-03:
+# 38. Newest video/graphics stack, built from upstream git (FFmpeg master, GStreamer main, Mesa main, qcom-va-driver):
+#     put the release's sb4edge-media_<date>_arm64.tar next to this script. It upgrades the packages of that set you
+#     already have (plus qcom-va-driver, which gives Firefox and other VA-API apps hardware video decoding) and keeps
+#     them over Ubuntu's (/etc/apt/preferences.d/sb4edge-media). Restart afterwards.
 set -eu
 KREL=$KREL
 KVER=$KVER
@@ -284,6 +289,33 @@ elif [ -f "$KI" ]; then
 	echo "installed: kernel $KREL $KVER (used from the next boot; older kernels stay under Advanced options)"; changed=1
 else
 	echo "skipped: kernel $KREL (put linux-image-${KREL}_${KVER}_arm64.deb from the release next to this script)"
+fi
+
+# Video/graphics stack (FFmpeg, GStreamer, Mesa, qcom-va-driver from upstream git) from the release's
+# sb4edge-media_<date>_arm64.tar next to this script: only the packages already installed (plus qcom-va-driver) are
+# upgraded; sb4edge-tweaks' /etc/apt/preferences.d/sb4edge-media keeps them over Ubuntu's builds.
+MT=$(ls "$here"/sb4edge-media_*_arm64.tar 2>/dev/null | tail -1 || true)
+if [ -z "$MT" ]; then
+	echo "skipped: video/graphics stack (put sb4edge-media_<date>_arm64.tar from the release next to this script)"
+else
+	T=$(mktemp -d); tar -xf "$MT" -C "$T"
+	debs= n=0 todo=0
+	for d in $(find "$T" -name '*.deb' | sort); do
+		p=$(dpkg-deb -f "$d" Package); v=$(dpkg-deb -f "$d" Version)
+		cur=$(dpkg-query -W -f='${db:Status-Abbrev} ${Version}' "$p" 2>/dev/null | awk '$1 == "ii" {print $2}' || true)
+		[ -n "$cur" ] || [ "$p" = qcom-va-driver ] || continue
+		debs="$debs $d"; n=$((n + 1)); [ "$cur" = "$v" ] || todo=$((todo + 1))
+	done
+	if [ "$todo" = 0 ]; then
+		echo "up to date: video/graphics stack ($n packages from $(basename "$MT"))"
+	# shellcheck disable=SC2086
+	elif DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades -o Dpkg::Options::=--force-confold $debs; then
+		echo "installed: video/graphics stack, $todo of $n packages from $(basename "$MT") (restart to use it everywhere)"
+		changed=1
+	else
+		echo "video/graphics stack could not be installed (it may need packages from the internet): connect, run this again"
+	fi
+	rm -rf "$T"
 fi
 
 # kmod VAR file krel kver: a module into that kernel's updates/ when that kernel package (exact build) is installed.

@@ -2,3 +2,5 @@
 sb4edge-tweaks: udev-rule-in-etc [etc/udev/rules.d/85-brltty.rules]
 # The Bluetooth address must be set when the adapter appears.
 sb4edge-tweaks: systemd-service-file-refers-to-unusual-wantedby-target bluetooth.target [usr/lib/systemd/system/sb4edge-bt-addr.service]
+# Keeps the rebuilt video/graphics packages (version +sb4edge) installed over Ubuntu's.
+sb4edge-tweaks: package-installs-apt-preferences [etc/apt/preferences.d/sb4edge-media]

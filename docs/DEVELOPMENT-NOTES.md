@@ -1224,3 +1224,44 @@ in each user's gtk.css and /etc/skel,
   resets the laptop; a boot without them is the next test. Side findings: `deep` (PSCI SYSTEM_SUSPEND) still returns
   after 3 s with no wake source; Windows' ADSP firmware is the same build as ours.
 
+
+## 2026-12-03 Video/graphics stack from upstream git; Firefox hardware decoding
+
+- Firefox Nightly 164 (Mozilla's apt repository) already decodes in hardware through Ubuntu's `qcom-va-driver` 1.1.0:
+  with a throwaway profile, `MOZ_LOG=PlatformDecoderModule:5,Dmabuf:4` shows "Got VA-API DMABufSurface", NV12, zero
+  copies, and during 4K H.264 playback Firefox's RDD process holds `/dev/video4` (qcom-iris-decoder) at ~11 % of one
+  core. H.264, VP9 and AV1 are reported as hardware-decodable. Nothing had to be configured.
+- `build-media.sh` builds the newest FFmpeg (master, 9.1.git, `4f13975`), GStreamer (main, 1.29.2.1, `a92cee1`), Mesa
+  (main, 27.0.0-devel, `8f279bb`) and qcom-va-driver (1.2.0, upstream HEAD) with Ubuntu's Debian packaging; versions
+  `<upstream>+git<date>.<commit>-1+sb4edge1` (Mesa `27.0.0~git...` so the final 27.0.0 sorts above it). Sonames are
+  unchanged (libavcodec63, libgstreamer-1.0.so.0, libgallium per build), so Ubuntu's other packages keep working.
+- What had to change against Ubuntu's packaging: Ubuntu's patches that upstream already has are dropped (they
+  reverse-apply; FFmpeg's 0004/0007 no longer apply but are ancestors of the built commit, 0008 is test-only;
+  gst-plugins-bad's test-skip patch); dh_missing lists new upstream files instead of failing (only developer tools
+  such as `gst-preregistry-generate` and `amdgpu_list_devices` are left out); install-list entries for plugins
+  upstream removed are dropped (GStreamer's aasink and cacasink, and in plugins-bad analyticsoverlay, rewritten in
+  Rust, codectimestamper, to be replaced through seiinserter, and rtmp, replaced by rtmp2); meson features added since
+  Ubuntu's release are disabled where Ubuntu builds with `auto_features=enabled` (plugins-bad: decklink2, executorch,
+  mpeghuimanager, onnx-winml, tflite-xnnpack, vips), features whose default changed to disabled stay enabled (dc1394),
+  and tflite is disabled while the archive's TensorFlow Lite lacks the API GStreamer main uses; Mesa main has no separate anti-lag Vulkan layer
+  (RADV does VK_AMD_anti_lag itself) and needs venus-protocol 1.1.3 as a meson subproject (fetched at its pinned
+  revision; libarchive's wrap is removed so freedreno's optional tools do not bundle it); GStreamer main's WebRTC needs
+  libnice >= 0.1.24 (Ubuntu: 0.1.23), built from its newest release with Ubuntu's packaging; gst-libav is built against
+  the new FFmpeg and qcom-va-driver against the new Mesa.
+- The new FFmpeg links libplacebo.so.387 from the current 27.04 archive: an installed system must be fully upgraded
+  first (the update script installs through apt, which pulls it in).
+- `/etc/apt/preferences.d/sb4edge-media` (sb4edge-tweaks) pins the `+sb4edge` versions of these packages at 1001, so
+  an Ubuntu upload of one package cannot leave a set half-replaced. apt 3.3 ignores version pins on `Package: *`
+  ("Did not understand pin type version"), so the file names every package; a package `build-media.sh` starts
+  producing must be added there. Ubuntu packages built later against a newer point release (e.g.
+  needing libavcodec63 >= 9.1.2) are held back by apt until `build-media.sh` is run again.
+- dh_gstscancodecs writes no codec list for gstreamer1.0-plugins-ugly and gstreamer1.0-libav (the plugins load and
+  work; only the `gstreamer1.0(decoder-...)` Provides that codec installers search for are missing).
+- The release tarball has to be made with GNU tar (`tar --owner=0 --group=0 --no-xattrs -cf sb4edge-media_<date>_arm64.tar
+  ffmpeg gstreamer mesa qcom-va` in `out/media`, in the build container): macOS tar adds `._*` files that dpkg rejects.
+- Installed on the laptop (36 packages upgraded, libplacebo387, libdovi3 and libx265-217 pulled from the archive,
+  `qcom-va-driver-tests` removed) and rebooted: gnome-shell runs on the new libgallium; `vainfo` (qcom) lists H.264,
+  HEVC Main/Main 10 and VP9 decoding plus H.264 and HEVC encoding; `ffmpeg -hwaccel vaapi` decodes 4K H.264 at 271 fps
+  and 4K HEVC Main 10 at 212 fps, `hevc_vaapi` encodes; GStreamer loads 269 plugins with none blacklisted; Firefox
+  Nightly's RDD process loads `qcom_drv_video.so` and holds the Iris decoder during 4K H.264 playback (~9 % of one core
+  for all Firefox processes).

@@ -22,6 +22,7 @@ A single-file version of all of this plus every text source is attached to each 
 | `scripts-build-dtbo.sh`, `dtbo/` | Out-of-tree modules and test DT overlays |
 | `extra/` | Out-of-tree drivers (EC battery/keyboard, USB-C), rebuilt packages (libcamera, libfprint) |
 | `build-*.sh`, `patches/<pkg>/` | Rebuilt Ubuntu packages (cryptsetup, Resources), libssc, fastrpc |
+| `build-media.sh`, `patches/media/<component>/` | FFmpeg master, GStreamer main (+ libnice), Mesa main, qcom-va-driver from upstream git with Ubuntu's packaging -> `out/media/` (`./build.sh media`) |
 | `build-gnome.sh`, `patches/gnome-*` | GNOME Settings + settings daemon with the automatic brightness modes and fingerprint relabelling |
 | `package/`, `package-standard/` | Every file installed onto the system, at its install path (`package/usr/lib/sb4edge/...` is installed as `/usr/lib/sb4edge/...`); `package-standard/` is for the extended install's fingerprint/camera stack. See `CLAUDE.md`. |
 | `build-tweaks.sh`, `debian-tweaks/`, `debian-tweaks-standard/` | Builds `out/sb4edge-tweaks_*.deb` (`package/` + GNOME extensions) and `out/sb4edge-tweaks-standard_*.deb` (`package-standard/`: fingerprint, camera); `./build.sh tweaks` |
