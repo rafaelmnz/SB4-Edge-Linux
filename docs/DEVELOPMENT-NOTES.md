@@ -1200,3 +1200,27 @@ in each user's gtk.css and /etc/skel,
 - The Wi-Fi PCIe warning "Timeout waiting for L2 entry" at every suspend is harmless: v7.4's
   `dw_pcie_suspend_noirq` treats it as non-fatal, then stops the link and powers the host off.
 
+## 2026-12-03 Deep sleep, part 2: the CPUs and memory sleep (1.90 W)
+
+- Research (other X1E laptops, linux-arm-msm, the Galaxy Book4 Edge 14" project github.com/n1c0la84/book4-edge-linux)
+  named two blockers, both confirmed here. (1) Providers never reached sync_state: gcc and gpucc waited for the GMU
+  (no driver), the interconnects for the crypto engine (driver BROKEN). Until then rpmhpd keeps CX/MX at the highest
+  level, the interconnects at INT_MAX and boot-on GDSCs on. (2) Under Gunyah (EL1) the CPUs never power down in
+  s2idle: tick_freeze() disables the virtual timer and Gunyah ignores a disabled or masked one.
+- Tested step by step with `fw_devlink.sync_state=timeout`, the 14" project's `cntv_arm` and `icc_hold` modules
+  (reviewed, built on the build host): forced sync alone made the system domain enter 10 times per sleep but no
+  collapse; with USB wake-up off the laptop hard-reset on resume twice, which `icc_hold` (UFS hold) fixed; `cntv_arm`
+  made `apss` collapse (96 %) and DDR self-refresh start (93 %). An RPMh trace (`rpmh:rpmh_send_msg`) showed Linux's
+  cx/mx/mmcx requests already at 0 while asleep (the levels seen after the trace are the values restored on wake;
+  ftrace timestamps stop during s2idle).
+- Kernel 7.4rc5-2 now carries it all: 0016-0018 (the 14" project's sleep patches, 0016 rebased), 0019-0026 (Akhil P
+  Oommen's "drm/msm: Attach a driver to GMU" v2 from qualcomm-linux/kernel-topics, patch 3 adapted to
+  devm_kzalloc_obj()), 0027 (USB MP port-1 SuperSpeed PHY so its xHCI reset completes without boot clocks; crypto node
+  disabled). Boot without forced sync and without clk/pd_ignore_unused: GMU bound, no sync_state pending, USB-A works.
+- Overnight on that kernel (6 h 12 min, battery): 78 % -> 55 %, 1.90 W, DDR self-refresh 97 %, `cxsd` 0. The night
+  before on 7.4rc5-1: 2.53 W, no DDR self-refresh.
+- Still open: CX collapse. The ADSP wakes ~11 times a second while suspended, also with every sb4edge ADSP client
+  stopped; what remains on it are the kernel's audio (q6apm/LPASS) and pmic_glink clients. Removing pmic_glink live
+  resets the laptop; a boot without them is the next test. Side findings: `deep` (PSCI SYSTEM_SUSPEND) still returns
+  after 3 s with no wake source; Windows' ADSP firmware is the same build as ours.
+

@@ -1,0 +1,48 @@
+From: SB4-Edge-Linux
+Subject: [PATCH] arm64: dts: qcom: galaxy-book4-edge: clock USB MP port 1, disable the crypto node
+
+Without clk_ignore_unused the USB multiport xHCI fails with -110: its reset waits for port 1's SuperSpeed PHY,
+which the board left unused. And the crypto engine (driver BROKEN in mainline) keeps the interconnects from
+sync_state. Both are needed to drop clk_ignore_unused/pd_ignore_unused and reach CX collapse in suspend.
+---
+--- a/arch/arm64/boot/dts/qcom/x1-samsung-galaxy-book4-edge.dtsi	2026-12-03 03:29:51.467104596 +0000
++++ b/arch/arm64/boot/dts/qcom/x1-samsung-galaxy-book4-edge.dtsi	2026-12-03 03:29:51.482780179 +0000
+@@ -1568,9 +1568,13 @@
+ &usb_mp {
+ 	status = "okay";
+ 
+-	/* Limit to single port */
+-	phys = <&usb_mp_hsphy0>, <&usb_mp_qmpphy0>;
+-	phy-names = "usb2-0", "usb3-0";
++	/*
++	 * Only port 0 is wired (USB-A and the fingerprint reader), but the controller has two ports and its
++	 * xHCI reset waits for both SuperSpeed PHYs: without clk_ignore_unused the bootloader's port-1 PHY clocks
++	 * are switched off and xhci-hcd fails with -110. Port 1 gets its PHY so it is clocked; no HS PHY.
++	 */
++	phys = <&usb_mp_hsphy0>, <&usb_mp_qmpphy0>, <&usb_mp_qmpphy1>;
++	phy-names = "usb2-0", "usb3-0", "usb3-1";
+ };
+ 
+ &usb_mp_hsphy0 {
+@@ -1589,5 +1593,21 @@
+ 	status = "okay";
+ };
+ 
++&usb_mp_qmpphy1 {
++	vdda-phy-supply = <&vreg_l3e_1p2>;
++	vdda-pll-supply = <&vreg_l3c_0p8>;
++
++	status = "okay";
++};
++
++/*
++ * The crypto engine's driver (CRYPTO_DEV_QCE) is BROKEN in mainline, so the node never gets a driver and
++ * fw_devlink keeps the interconnect providers from reaching sync_state, which keeps boot-time bandwidth votes
++ * and stops the SoC from collapsing CX in suspend.
++ */
++&crypto {
++	status = "disabled";
++};
++
+ /* Camera (cci0/camss/ov02c10): verified on hardware 2026-11-14 (dtbo test boot, ~32 fps at 1080p). */
+ #include "x1-samsung-galaxy-book4-edge-camera.dtsi"
