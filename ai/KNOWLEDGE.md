@@ -458,7 +458,9 @@ implemented but not tested on hardware; **[open]** not solved.
   Also `panels`, `accessibility` (below), `keyboard` and `fullscreen-panels` (2026-12-03: while a fullscreen window of
   an app in `fullscreen-panels-apps` has focus, turns off dash-to-dock `autohide-in-fullscreen` and hidetopbar
   `mouse-sensitive-fullscreen-window`, both read live by those extensions; restored on focus change, leaving fullscreen
-  or disable; what it turned off is kept in `fullscreen-panels-restore` so a shell crash is undone at next start). Must be listed before hidetopbar in enabled-extensions.
+  or disable; what it turned off is kept in `fullscreen-panels-restore` so a shell crash is undone at next start; the
+  hidetopbar fork's extra top bars honour `mouse-sensitive-fullscreen-window` for their own monitor since 2026-12-04,
+  before that only the primary bar did). Must be listed before hidetopbar in enabled-extensions.
   Shown as "Book 4 Edge Tweaks" (2026-11-22; uuid and schema keep the old -xr name so settings carry over).
   The screenshot feature adds an **Edit screenshot** toggle beside **Show Pointer**. It opens the saved image
   in Gradia and is disabled during screen recording.

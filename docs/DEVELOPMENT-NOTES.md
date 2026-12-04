@@ -1295,3 +1295,7 @@ in each user's gtk.css and /etc/skel,
   Other fullscreen apps keep the edge reveal. Both extensions read the keys at event time, so the switch is immediate.
   Only keys that were on are touched, and they are recorded in `fullscreen-panels-restore` so a shell crash while they
   are off is undone at the next start. On Wayland only the shell knows the focused window, hence an extension feature.
+- Hide Top Bar's extra top bars (other monitors) ignored `mouse-sensitive-fullscreen-window`: their edge reveal (cursor
+  tracker in `secondaryVisibilityManager.js`) only checked `mouse-sensitive`, so the bar on a second monitor still slid
+  in over a fullscreen RustDesk. Fixed in the fork: no edge reveal while its own monitor shows a fullscreen window and
+  that key is off, as for the primary bar.
