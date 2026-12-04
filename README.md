@@ -82,7 +82,8 @@ now sleep, but the chip's main power rail never collapses yet (under investigati
   Users -> Fingerprint can relabel which finger a print is. An apt hook rebuilds both packages with the patches when Ubuntu
   updates them.
 - **GNOME extensions** (`overlay/gnome/extensions/*.zip`, in `sb4edge-tweaks`, enabled by default): the project's own
-  `sb4edge-tweaks-xr` (screenshot, OCR, overview and RustDesk helpers), Brightness control using ddcutil (a slider
+  `sb4edge-tweaks-xr` (screenshot, OCR, overview and RustDesk helpers, dock and top bar kept hidden over chosen
+  fullscreen apps), Brightness control using ddcutil (a slider
   per external monitor, with defaults tested over HDMI on a Samsung Odyssey G95NC), Hide Top Bar (Multi-Monitor,
   with fixes), SimpleWeather and Top Bar Organizer Plus. Installed system-wide only, never per user.
 - Rebuilt Ubuntu packages: cryptsetup (BitLocker volumes from recent Windows 11), libcamera (OV02C10), Resources

@@ -1283,3 +1283,15 @@ in each user's gtk.css and /etc/skel,
   alpha), GLES 1 explicitly 45, and RustDesk starts on Wayland without the GLArea error. The packaging needed no other
   change.
 - The release tarball `sb4edge-media_<date>_arm64.tar` must be made again from `out/media` to carry this Mesa.
+
+## 2026-12-03 Dock and top bar hidden over chosen fullscreen apps
+
+- In a fullscreen RustDesk session the Ubuntu Dock and the top bar slid in whenever the mouse reached the remote's
+  menu bar or taskbar: dash-to-dock `autohide-in-fullscreen` and hidetopbar `mouse-sensitive-fullscreen-window` reveal
+  them on edge pressure over any fullscreen window, and neither has a per-app option.
+- New Book 4 Edge Tweaks feature `fullscreen-panels`: while the focused window is fullscreen and its WM class or app id
+  is in `fullscreen-panels-apps` (empty by default, so nothing changes until an app is listed), it turns both keys off
+  and turns them back on when focus moves, the app leaves fullscreen, the list changes or the feature is disabled.
+  Other fullscreen apps keep the edge reveal. Both extensions read the keys at event time, so the switch is immediate.
+  Only keys that were on are touched, and they are recorded in `fullscreen-panels-restore` so a shell crash while they
+  are off is undone at the next start. On Wayland only the shell knows the focused window, hence an extension feature.

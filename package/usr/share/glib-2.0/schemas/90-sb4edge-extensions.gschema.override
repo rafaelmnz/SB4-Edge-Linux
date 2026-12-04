@@ -10,7 +10,8 @@
 #                               tesseract-ocr), Esc / empty-space click closes the overview and a click on a
 #                               neighbouring workspace switches to it, RustDesk window locator, cleanup after
 #                               hidetopbar's extra top bars, accessibility icon only with "Always Show" (also while
-#                               Large Text is on, on every top bar). Listed before hidetopbar: GNOME enables in this
+#                               Large Text is on, on every top bar), dock and top bar kept hidden over the fullscreen
+#                               apps listed in fullscreen-panels-apps (empty by default). Listed before hidetopbar: GNOME enables in this
 #                               order and disables in reverse at lock, so the cleanup sees every extra top bar.
 # snapd-search-provider (Ubuntu, declares GNOME 48-49) is disabled: on GNOME 51 it broke Esc in the overview search.
 [org.gnome.shell]
