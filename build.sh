@@ -2,7 +2,7 @@
 # Builds the Samsung Galaxy Book4 Edge 16" Ubuntu 27.04 arm64 ISO (remastered from 26.10) from scratch, on an arm64 host with Docker
 # (Apple Silicon Mac or arm64 Linux). Output: out/ubuntu-27.04-sb4edge-desktop-arm64.iso (+ .sha256).
 #   ./build.sh            all steps
-#   ./build.sh <step>...  only those steps (image kernel modules usbc tweaks ssc fastrpc cryptsetup resources libcamera libfprint gnome iso)
+#   ./build.sh <step>...  only those steps (image kernel modules usbc tweaks ssc fastrpc cryptsetup resources libcamera libfprint gnome media iso)
 set -euo pipefail
 cd "$(dirname "$0")"
 UBUNTU_ISO=https://cdimage.ubuntu.com/releases/26.10/release/ubuntu-26.10-desktop-arm64.iso
@@ -25,7 +25,7 @@ run() { docker run --rm -v "$PWD":/work sb4build:latest "$@"; }
 # Kernel and modules: Ubuntu 26.04 container (docker/kernel); the kernel tree's sign-file links libcrypto.so.3.
 krun() { docker run --rm -v sb4-src:/src -v "$PWD":/work sb4build:kernel "$@"; }
 step() { echo "=== $(date +%T) $1"; }
-steps=${*:-image kernel modules usbc tweaks ssc fastrpc cryptsetup resources libcamera libfprint gnome iso}
+steps=${*:-image kernel modules usbc tweaks ssc fastrpc cryptsetup resources libcamera libfprint gnome media iso}
 for s in $steps; do
 	case $s in
 	image)      step "build container images sb4build (27.04) and sb4build:kernel (26.04)"
@@ -46,6 +46,9 @@ for s in $steps; do
 	resources)  step "Resources (GPU page)"; run bash /work/build-resources.sh ;;
 	libcamera)  step "libcamera (OV02C10)"; run bash /work/extra/libcamera/build.sh ;;
 	libfprint)  step "libfprint with SDCP (fingerprint reader)"; run bash /work/extra/libfprint/build.sh ;;
+	media)      step "video/graphics stack from upstream git: FFmpeg, GStreamer, Mesa, qcom-va-driver (build-media.sh)"
+	            docker volume create sb4media-cache >/dev/null
+	            docker run --rm -v "$PWD":/work -v sb4media-cache:/build sb4build:latest bash /work/build-media.sh ;;
 	gnome)      step "GNOME Settings + settings daemon (fingerprint rename, brightness modes)"; run bash /work/build-gnome.sh ;;
 	iso)        step "remaster the Ubuntu ISO"
 	            base_iso

@@ -23,7 +23,9 @@ Or build it yourself with `build.sh` (below).
 `sudo sh sb4edge-update.sh` once (no reinstall). It installs the system tweaks as two packages, `sb4edge-tweaks` and
 `sb4edge-tweaks-standard` (see below), keeps your settings in `/etc`, and removes the files earlier versions placed by
 hand (changed ones are moved to `/var/lib/sb4edge/legacy/`). For a kernel update, download the matching image and
-headers packages from the same release and put them next to the script.
+headers packages from the same release and put them next to the script; for the newest video/graphics stack
+(FFmpeg, GStreamer, Mesa, qcom-va-driver from upstream git), put the release's `sb4edge-media_<date>_arm64.tar` there
+too.
 
 **Installing next to Windows** (shrink C: in Windows first, BitLocker recovery key, Secure Boot off): see
 [INSTALL.md](INSTALL.md).
@@ -43,7 +45,7 @@ headers packages from the same release and put them next to the script.
 | USB-C (both ports) | works | SuperSpeed in both orientations, DisplayPort alt mode, charging |
 | USB-A | works | SuperSpeed |
 | HDMI | works | external monitor brightness (DDC/CI) from a slider in the system menu |
-| GPU (Adreno X1-85) | works | OpenGL 4.6, OpenGL ES 3.2, Vulkan 1.4 (Mesa) |
+| GPU (Adreno X1-85) | works | OpenGL 4.6, OpenGL ES 3.2, Vulkan 1.4 (Mesa; Mesa main with the media update) |
 | NPU (Hexagon, 45 TOPS) | partial | firmware runs and is reachable (`/dev/fastrpc-cdsp`); load, temperature and firmware state in Resources (NPU page). Apps cannot use it yet: Qualcomm's runtime (QNN/FastRPC libraries) is not packaged for Ubuntu |
 | Video decoding/encoding (Iris) | works | hardware H.264, HEVC, VP9, AV1 decode and H.264/HEVC encode; see [Hardware acceleration](#hardware-acceleration) |
 | SD card reader | works | |
@@ -86,6 +88,13 @@ now sleep, but the chip's main power rail never collapses yet (under investigati
 - Rebuilt Ubuntu packages: cryptsetup (BitLocker volumes from recent Windows 11), libcamera (OV02C10), Resources
   (Oryon CPU temperature and core count, Adreno GPU monitoring, Hexagon NPU page: compute DSP load, firmware state
   and temperature), libfprint with SDCP (`extra/libfprint`, fingerprint reader).
+- **Video/graphics stack from upstream git** (`build-media.sh`, `./build.sh media`): FFmpeg master, GStreamer main
+  (core, base, good, bad, ugly, libav, plus libnice 0.1.24, which its WebRTC needs), Mesa main and qcom-va-driver,
+  each built with Ubuntu's own Debian packaging (Ubuntu's patches are kept where upstream does not have them yet) as
+  `+sb4edge` versions in `out/media/`. Same library versions (sonames) as Ubuntu's, so the rest of Ubuntu keeps
+  working on top of them; `/etc/apt/preferences.d/sb4edge-media` (in `sb4edge-tweaks`) keeps them installed when
+  Ubuntu publishes its own builds. Rebuild any time for newer commits (`REF_FFMPEG=`, `REF_GSTREAMER=`, `REF_MESA=`,
+  `REF_QCOM_VA=` pick other refs).
 - **NPU load** (`extra/sb4-cdsp-stats`): a read-only module reads the Hexagon compute DSP's own load statistics from
   shared memory (never wakes the DSP) for Resources.
 - **Fingerprint** (`extra/libfprint`): the EgisTec sensor only keeps enrolled prints over SDCP. libfprint MR !547
@@ -99,13 +108,14 @@ now sleep, but the chip's main power rail never collapses yet (under investigati
 
 ## Hardware acceleration
 
-**Graphics (Adreno X1-85, Mesa 26.2):** OpenGL 4.6, OpenGL ES 3.2, Vulkan 1.4 (turnip, conformant). GNOME, browsers
-and games render on the GPU.
+**Graphics (Adreno X1-85, Mesa 26.2 in the ISO; Mesa main, 27.0-devel, with the media update):** OpenGL 4.6,
+OpenGL ES 3.2, Vulkan 1.4 (turnip, conformant). GNOME, browsers and games render on the GPU.
 
 **Video (Iris video engine, kernel `iris` driver):** decoding and encoding are done by a dedicated block, not the GPU,
 and are exposed as V4L2 devices (`qcom-iris-decoder`, `qcom-iris-encoder`). VA-API works on top of them through
-Ubuntu's `qcom-va-driver` (`sudo apt install qcom-va-driver`), which needs the Iris patches in `patches/kernel/0006-0010`
-(in kernels built from this repository; installed systems get them from the update script).
+`qcom-va-driver` (Ubuntu's 1.1.0: `sudo apt install qcom-va-driver`; the media update brings upstream's 1.2.0 with
+HEVC Main 10 encoding and DMA-BUF import fixes), which needs the Iris patches in `patches/kernel/0006-0010` (in
+kernels built from this repository; installed systems get them from the update script).
 
 | Codec | Decode | Encode | Profiles |
 |---|---|---|---|
@@ -114,14 +124,18 @@ Ubuntu's `qcom-va-driver` (`sudo apt install qcom-va-driver`), which needs the I
 | VP9 | yes | no | profile 0 (4:2:0 8-bit) |
 | AV1 | yes | no | main |
 
-- **GNOME video players and anything GStreamer-based** use it automatically (`v4l2h264dec`, `v4l2h265dec`,
-  `v4l2vp9dec`, `v4l2av1dec` outrank the software decoders; encoders `v4l2h264enc`, `v4l2h265enc`).
+- **GStreamer:** the hardware decoders are there (`v4l2h264dec`, `v4l2h265dec`, `v4l2vp9dec`, `v4l2av1dec`) but
+  ranked below the software ones by `/usr/lib/environment.d/60-sb4edge-gst-decoders.conf`: GNOME's video player
+  (Showtime) and the Files previewer deadlocked closing a V4L2-decoded stream with GTK's GPU video sink. The X Elite
+  decodes these in software easily; delete that file to try hardware decoding again. The encoders (`v4l2h264enc`,
+  `v4l2h265enc`) are used normally.
 - **mpv / ffmpeg:** `mpv --hwdec=v4l2m2m-copy`, `ffmpeg -c:v h264_v4l2m2m` (also `hevc_`, `vp9_`), or VA-API:
   `ffmpeg -hwaccel vaapi -hwaccel_device /dev/dri/renderD128 -hwaccel_output_format vaapi` (4K H.264 at 40 Mbit/s:
   73 fps at 27 % of one core, output identical to software decoding).
 - **Citrix Workspace** decodes in software: its bundled FFmpeg has no VA-API code.
-- **Browsers:** Firefox and Chromium still decode video in software here (not yet tested with `qcom-va-driver`;
-  Firefox's V4L2 path is untested).
+- **Firefox** decodes H.264, VP9 and AV1 in hardware through `qcom-va-driver` (tested with Firefox Nightly 164 from
+  Mozilla's apt repository: 4K H.264 holds the Iris decoder at about 11 % of one core, frames go to the compositor
+  as DMA-BUFs without a copy). Nothing to set: Firefox uses VA-API on its own. Chromium is untested.
 
 **Speed** (`tools/video-bench.sh`, on AC power, synthetic moving test pattern; CPU = % of one core, 12 cores = 1200 %):
 
@@ -163,8 +177,10 @@ Needs an arm64 host with Docker (an Apple Silicon Mac works) and about 60 GB of 
 ./build.sh iso        # only the ISO step (after the others have run once)
 ```
 
-Steps: `image kernel modules usbc tweaks ssc fastrpc cryptsetup resources libcamera libfprint gnome iso`
-(`tweaks` builds the two system-tweak packages; `./build-tweaks.sh` does the same without Docker). Ubuntu has no
+Steps: `image kernel modules usbc tweaks ssc fastrpc cryptsetup resources libcamera libfprint gnome media iso`
+(`tweaks` builds the two system-tweak packages; `./build-tweaks.sh` does the same without Docker; `media` builds the
+video/graphics stack from upstream git, see above, and caches sources and compiler output in the `sb4media-cache`
+Docker volume; `bash build-media.sh ffmpeg|gstreamer|mesa|qcom-va` inside `sb4build` builds one part). Ubuntu has no
 27.04 arm64 desktop ISO, so the Ubuntu 26.10 desktop arm64 ISO is upgraded to 27.04 while remastering. It is downloaded to `iso/` on the first ISO build. The result is `out/ubuntu-27.04-sb4edge-desktop-arm64.iso`.
 
 Write it to a USB drive (e.g. `dd if=out/ubuntu-27.04-sb4edge-desktop-arm64.iso of=/dev/rdiskN bs=4m` on macOS, or
@@ -211,6 +227,10 @@ This project builds on other people's work on this laptop and on the Snapdragon 
   [audioreach-topology](https://github.com/linux-msm/audioreach-topology)**,
   [hexagonrpc](https://github.com/linux-msm/hexagonrpc); **AudioReach –
   [audioreach-graphservices](https://github.com/AudioReach/audioreach-graphservices)**.
+- **Xilin Wu / Radxa – [qcom-va-driver](https://github.com/radxa-pkg/qcom-va-driver)**: VA-API on the Iris V4L2
+  codec (and the Iris kernel patches it needs); **[FFmpeg](https://ffmpeg.org)**,
+  **[GStreamer](https://gstreamer.freedesktop.org)**, **[Mesa](https://mesa3d.org)** (freedreno/turnip) and Ubuntu's
+  and Debian's packaging of them.
 - **[rEFInd](https://www.rodsbooks.com/refind/)** (Rod Smith), **[stubble](https://github.com/ubuntu/stubble)**,
   **[alsa-ucm-conf](https://github.com/alsa-project/alsa-ucm-conf)**, and the mainline Linux Qualcomm maintainers.
 
