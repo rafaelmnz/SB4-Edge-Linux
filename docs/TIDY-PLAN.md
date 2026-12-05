@@ -30,7 +30,7 @@ ones stay there. Nothing installed on the laptop changed: `package/` is not inst
 | `/etc/systemd/system/sb4edge-citrix-direct.service`, `sb4edge-citrix-launchers` (+ user `.path`/`.service`) | system-tweaks |
 | `sb4edge-update.service` (user unit, runs `sb4edge-apps.sh`) | system-tweaks |
 | `/usr/local/libexec/sb4edge-geoclue-diag` | delete (temporary diagnostic) |
-| GNOME extension changes in `~/.local/share/gnome-shell/extensions/sb4edge-tweaks-xr@sb4edge` (screenshot editor) | here (done: `.zip` rebuilt from it); remove the user copy at switch-over |
+| GNOME extension changes in `~/.local/share/gnome-shell/extensions/sb4edge-tweaks@sb4edge` (screenshot editor) | here (done: `.zip` rebuilt from it); remove the user copy at switch-over |
 
 ### Installed from `overlay/`, `windows/`, `display/g9/`, `refind/` and heredocs
 

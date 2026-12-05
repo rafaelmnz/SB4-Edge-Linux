@@ -813,17 +813,19 @@ in each user's gtk.css and /etc/skel,
   is disabled during screen recording, and uses GNOME Shell's saved-screenshot signal for area, screen, and
   window captures. Gradia 1.14 rejects D-Bus Open calls, so the extension runs the command from Gradia's
   desktop entry with Flatpak file forwarding intact. See [Gradia issue #382](https://github.com/AlexanderVanhee/Gradia/issues/382).
-- Book 4 Edge Tweaks (2026-11-22): display name without "XR" (uuid sb4edge-tweaks-xr@sb4edge and schema unchanged,
-  so settings carry over). New feature `keyboard` from Keyboard Informer (kbd-informer@digitalspace.name, GPL-3.0):
+- Book 4 Edge Tweaks (2026-11-22): display name without "XR". New feature `keyboard` from Keyboard Informer (kbd-informer@digitalspace.name, GPL-3.0):
   GNOME's OSD for Caps/Num Lock driven by the keymap's state signal and "Caps"/"Num" in every top bar; the
   original's 5×/s poll is kept only for the optional held-modifier display (off by default). Replaces the standalone
   lock-keys-osd-xr. Background: OpenLogi's lock-key popup requests a layer-shell overlay, which GNOME lacks, so it
   became a normal focused window and swallowed typing; turned off in OpenLogi (lock_key_notifications = false).
   GNOME 51 has no Clutter.get_default_backend(); use global.stage.context.get_backend(). Not yet tested at login.
+- Book 4 Edge Tweaks uuid (2026-12-04): `sb4edge-tweaks@sb4edge`, schema `org.gnome.shell.extensions.sb4edge-tweaks`
+  (both lost the old "-xr" ending). `sb4edge-tweaks-migrate` runs before GNOME Shell starts (drop-in for
+  org.gnome.Shell@.service) and moves the entry in enabled/disabled-extensions and the settings to the new names.
 - GNOME extensions merged (2026-11-21): no-screenshot-box-xr, tesseract-ocr-xr, sb4edge-overview-close and
-  rustdesk-window are now one extension, sb4edge-tweaks-xr@sb4edge (features/<name>.js, one feature-<name> switch
+  rustdesk-window are now one extension, sb4edge-tweaks@sb4edge (features/<name>.js, one feature-<name> switch
   each in its preferences, toggled at runtime; the screenshot CSS is loaded only while that feature is on). Same
-  setting key names, so a dconf dump of the old paths loads into /org/gnome/shell/extensions/sb4edge-tweaks-xr/.
+  setting key names, so a dconf dump of the old paths loads into /org/gnome/shell/extensions/sb4edge-tweaks/.
   Nested headless shell: all features start, each switch removes and restores its changes (OCR button, panel style,
   D-Bus object), disable/enable clean, no JS errors. The accessibility icon (shown by GNOME whenever Large Text is
   on, even with "Always Show" off) was first hidden by Hide Accessibility Menu (hideaccessibilitymenu@boni.scot, EGO
@@ -833,7 +835,7 @@ in each user's gtk.css and /etc/skel,
   change and lock; GNOME's top bar items never disconnect from session-wide objects (session mode, Bluetooth / NM
   clients), so destroyed items kept reacting: "already disposed" errors in calendar.js, bluetooth.js,
   thunderbolt.js, popupMenu.js, backgroundApps.js at unlock. Reproduced headless with two virtual monitors (3
-  rebuilds + one session update: 50 errors). Fixed in sb4edge-tweaks-xr feature `panels`: while an extra panel is
+  rebuilds + one session update: 50 errors). Fixed in sb4edge-tweaks feature `panels`: while an extra panel is
   built (Panel._init, and QuickSettings._setupIndicators, which continues after an await), connect/connect_after/
   connectObject calls made by GNOME Shell code (first non-plumbing stack frame in resource:///org/gnome/shell/) to
   objects outliving the panel are recorded and removed after its destroy; connectObject ones via
@@ -1299,3 +1301,16 @@ in each user's gtk.css and /etc/skel,
   tracker in `secondaryVisibilityManager.js`) only checked `mouse-sensitive`, so the bar on a second monitor still slid
   in over a fullscreen RustDesk. Fixed in the fork: no edge reveal while its own monitor shows a fullscreen window and
   that key is off, as for the primary bar.
+
+## 2026-12-04 What belongs in this repository; the RustDesk feature leaves Book 4 Edge Tweaks
+
+The line between this repository and personal setups was redrawn. Here: drivers, kernel and GNOME updates, firmware,
+boot, fixes for Linux errors, hardware features (fingerprint relabelling, the Lock/Unlock Windows folder) and GNOME
+improvements meant to be proposed upstream one day (the features of Book 4 Edge Tweaks, Hide Top Bar multi-monitor,
+Top Bar Organizer, SimpleWeather, external monitor brightness). Not here: anything that exists for one person's apps
+or accounts.
+
+- Book 4 Edge Tweaks version 6: the `rustdesk` feature (D-Bus `/org/sb4edge/RustDeskWindow`, a window locator used
+  by one personal remote-desktop helper) is removed, with its `feature-rustdesk` key. Nothing else in the image used
+  it. The `fullscreen-panels` feature stays: its app list is empty by default and works for any app.
+- A leftover `feature-rustdesk` value in a user's dconf is harmless (GSettings ignores keys the schema lacks).

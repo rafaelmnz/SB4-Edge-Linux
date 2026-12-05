@@ -58,6 +58,9 @@ A single-file version of all of this plus every text source is attached to each 
 
 ## Publishing rules
 
+- Scope: this repository holds what every Galaxy Book4 Edge owner can use (drivers, kernel and GNOME updates,
+  fixes, hardware features, GNOME improvements worth proposing upstream). Tweaks for one person's apps, accounts or
+  setup do not belong here (see `CLAUDE.md`, section 1).
 - No personal data in the repository: no names, usernames, passwords, IP addresses, host keys, serial numbers.
   Run `scripts/check-secrets.sh <extra words...>` before every commit meant for GitHub; pass private words as
   arguments, never store them in the repo.

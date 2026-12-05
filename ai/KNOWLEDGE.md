@@ -450,11 +450,13 @@ implemented but not tested on hardware; **[open]** not solved.
   G95NC reports D6=x00 and stayed on "initializing") and `ddcutil-additional-args='--noverify'` (verify read back
   too early; the retries made the slider jump). A per-user copy in `~/.local/share` would override it: none.
 - **Overview Esc:** `snapd-search-provider@canonical.com` (declares GNOME 48-49) breaks Esc on GNOME 51; disabled.
-  The `overview` feature of `sb4edge-tweaks-xr` adds Esc / empty-click close and workspace-preview click to switch [verified].
-- **sb4edge-tweaks-xr@sb4edge** [verified 2026-11-21, nested shell]: the project's own GNOME extensions in one (features
-  `screenshot`, `ocr`, `overview`, `rustdesk`, each a `feature-<name>` key, switchable at runtime; a feature that fails
+  The `overview` feature of `sb4edge-tweaks` adds Esc / empty-click close and workspace-preview click to switch [verified].
+- **sb4edge-tweaks@sb4edge** [verified 2026-11-21, nested shell]: the project's own GNOME extensions in one (features
+  `screenshot`, `ocr`, `overview`, each a `feature-<name>` key, switchable at runtime; a feature that fails
   to start is logged and skipped). Replaces no-screenshot-box-xr, tesseract-ocr-xr, sb4edge-overview-close and
-  rustdesk-window; settings schema org.gnome.shell.extensions.sb4edge-tweaks-xr (same key names as the old ones).
+  rustdesk-window (its `rustdesk` feature, a window locator for one personal remote-desktop setup, left the
+  extension on 2026-12-04: not something every Galaxy Book4 Edge needs); settings schema
+  org.gnome.shell.extensions.sb4edge-tweaks (same key names as the old ones).
   Also `panels`, `accessibility` (below), `keyboard` and `fullscreen-panels` (2026-12-03: while a fullscreen window of
   an app in `fullscreen-panels-apps` has focus, turns off dash-to-dock `autohide-in-fullscreen` and hidetopbar
   `mouse-sensitive-fullscreen-window`, both read live by those extensions; restored on focus change, leaving fullscreen
