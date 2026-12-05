@@ -9,8 +9,8 @@ Status of the installed system against this repo (checked 2026-12-01), and the s
 
 ### Installed, but not in this repo
 
-All of these are backed up in the private repo `system-tweaks` (snapshots, since 2026-12-01), so nothing is lost.
-Step 1 (2026-12-01) moved the generic ones here into `package/` and deleted them from system-tweaks; the personal
+All of these are backed up privately (snapshots, since 2026-12-01), so nothing is lost.
+Step 1 (2026-12-01) moved the generic ones here into `package/` and deleted the private copies; the personal
 ones stay there. Nothing installed on the laptop changed: `package/` is not installed by anything yet (step 3).
 
 | Installed file | Belongs in |
@@ -26,9 +26,9 @@ ones stay there. Nothing installed on the laptop changed: `package/` is not inst
 | `/etc/systemd/user/wireplumber-wait-media.service.d/sb4edge-nonfatal.conf` | here (done, as `/usr/lib/systemd/user/...`) |
 | `/etc/tmpfiles.d/sb4edge-windows-media.conf` | here (done: `package/usr/share/sb4edge/templates/`, `@USER@` to fill in at install) |
 | `~/.config/environment.d/60-sb4edge-gst-decoders.conf` | here (done, as `/usr/lib/environment.d/`) |
-| `/etc/systemd/user/openlogi-agent.service.d/sb4edge-fast-stop.conf` | system-tweaks (third-party app) |
-| `/etc/systemd/system/sb4edge-citrix-direct.service`, `sb4edge-citrix-launchers` (+ user `.path`/`.service`) | system-tweaks |
-| `sb4edge-update.service` (user unit, runs `sb4edge-apps.sh`) | system-tweaks |
+| `/etc/systemd/user/openlogi-agent.service.d/sb4edge-fast-stop.conf` | personal, not in this repository (third-party app) |
+| `/etc/systemd/system/sb4edge-citrix-direct.service`, `sb4edge-citrix-launchers` (+ user `.path`/`.service`) | personal, not in this repository |
+| `sb4edge-update.service` (user unit, runs `sb4edge-apps.sh`) | personal, not in this repository |
 | `/usr/local/libexec/sb4edge-geoclue-diag` | delete (temporary diagnostic) |
 | GNOME extension changes in `~/.local/share/gnome-shell/extensions/sb4edge-tweaks@sb4edge` (screenshot editor) | here (done: `.zip` rebuilt from it); remove the user copy at switch-over |
 
@@ -43,7 +43,7 @@ rEFInd theme and EFI binaries (`refind/`), and the GNOME extension zips (unpacke
 
 ### Installed copy differs from the repo
 
-- **Machine has local values** (kept in system-tweaks, installed as `/etc/default` overrides): `/etc/default/sb4edge-wifi`
+- **Machine has local values** (kept privately, installed as `/etc/default` overrides): `/etc/default/sb4edge-wifi`
   (country, band thresholds), `/etc/NetworkManager/conf.d/zz-sb4edge-wifi-mac.conf` (pinned MAC).
 - **Machine is older than the repo** (reinstall from repo): `51-sb4edge-mic.conf`, `/usr/libexec/sb4edge-usbc`
   (built before the Dec 1 USB-C detach fix), `sb4edge-battery.conf` (dracut).
@@ -60,9 +60,9 @@ rEFInd theme and EFI binaries (`refind/`), and the GNOME extension zips (unpacke
 
 ## Steps
 
-1. **Capture** (done 2026-12-01): generic files from system-tweaks moved into `package/`.
+1. **Capture** (done 2026-12-01): generic files moved into `package/`.
 2. **Restructure** (done 2026-12-01): every installed file is a real file under `package/` at its current install
-   path; the duplicate snapshots in system-tweaks were deleted (they matched, or differed only in comments, with
+   path; the duplicate private snapshots were deleted (they matched, or differed only in comments, with
    this repo newer). Location changes were left for step 3 on purpose: they change what is installed, and only
    dpkg can remove the old copies cleanly on machines already installed.
 3. **Package** (done 2026-12-01): `./build-tweaks.sh` builds `out/sb4edge-tweaks_<version>_arm64.deb` from
@@ -82,7 +82,7 @@ rEFInd theme and EFI binaries (`refind/`), and the GNOME extension zips (unpacke
 4. **Switch over** (done 2026-12-01 on the reference laptop): installed `sb4edge-tweaks` 0.20261201.1948. All 24
    old hand-installed copies are gone (23 removed, the old USB-C build moved aside, then deleted); unit states are as
    before (Windows mount/unlock stayed off); no failed units; 117 of 122 files identical to `package/`. The other
-   five are conffiles dpkg kept: three hold this machine's values (kept in system-tweaks), two only had older paths or
+   five are conffiles dpkg kept: three hold this machine's values (kept privately), two only had older paths or
    comments, and `/etc/dracut.conf.d/sb4edge-battery.conf` still named `/etc/modprobe.d/`, which the next initramfs
    would have missed. `postinst` now adopts the packaged version when only moved paths or comments differ.
    Still on the laptop by hand: the per-user copies in `~/.config/systemd/user` (`sb4edge-xwayland-scale`,
