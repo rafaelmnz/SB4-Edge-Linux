@@ -137,6 +137,14 @@ cat <<EOF
 #     put the release's sb4edge-media_<date>_arm64.tar next to this script. It upgrades the packages of that set you
 #     already have (plus qcom-va-driver, which gives Firefox and other VA-API apps hardware video decoding) and keeps
 #     them over Ubuntu's (/etc/apt/preferences.d/sb4edge-media). Restart afterwards.
+# 2026-12-04:
+# 39. Mesa is built with GLES 1 again (in sb4edge-media_20261204_arm64.tar): GTK3 apps that draw with GL, such as
+#     Flutter apps, opened empty windows.
+# 40. Book 4 Edge Tweaks: new "Fullscreen apps without panels" switch: while a fullscreen window of an app you list
+#     (e.g. a remote desktop client) has focus, the dock and the top bar don't slide in at the screen edges. The
+#     extra top bars of other monitors now stay hidden over a fullscreen window too, like the main one.
+# 41. Book 4 Edge Tweaks lost the "-xr" ending of its internal name; your settings and its place in your extension
+#     list move by themselves at the next login. Its RustDesk window helper is gone: it served one personal setup.
 set -eu
 KREL=$KREL
 KVER=$KVER
