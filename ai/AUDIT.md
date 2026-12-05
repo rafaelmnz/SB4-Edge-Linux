@@ -25,7 +25,7 @@ repository at the commit named in its header.
    new start); check them against the current ath12k tree.
 5. **Build reproducibility.** `build.sh` and the steps it runs. Inputs are pinned (kernel commit, libfprint MR
    commit, Ubuntu packages by version); report anything fetched unpinned.
-6. **GNOME Shell patching.** `sb4edge-tweaks-xr` (`overlay/gnome/extensions/`) wraps `GObject.Object.prototype
+6. **GNOME Shell patching.** `sb4edge-tweaks` (`overlay/gnome/extensions/`) wraps `GObject.Object.prototype
    .connect`/`connectObject` while an extra top bar is built, and the patches applied to Ubuntu Dock and Hide Top Bar
    change their pointer handling. Look for handlers that could be removed from the wrong object, wrappers not
    restored on disable, and states where the dock or top bar could stay hidden.

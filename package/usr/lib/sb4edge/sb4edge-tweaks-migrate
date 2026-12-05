@@ -1,0 +1,26 @@
+#!/bin/sh
+# Book 4 Edge Tweaks was renamed (2026-12-04): its uuid lost the "-xr" ending. Runs before GNOME Shell starts
+# (org.gnome.Shell@.service drop-in), so the shell reads the new uuid in your extension lists and your settings
+# under the new path. Does nothing once both are moved.
+command -v dconf >/dev/null 2>&1 || exit 0
+OLD=sb4edge-tweaks-xr NEW=sb4edge-tweaks
+
+for k in /org/gnome/shell/enabled-extensions /org/gnome/shell/disabled-extensions; do
+	v=$(dconf read "$k")
+	case $v in *"'$OLD@sb4edge'"*) ;; *) continue ;; esac
+	case $v in
+	*"'$NEW@sb4edge'"*)   # both listed: drop the old entry
+		v=$(printf '%s' "$v" | sed -e "s/'$OLD@sb4edge', //" -e "s/, '$OLD@sb4edge'//" -e "s/'$OLD@sb4edge'//") ;;
+	*)
+		v=$(printf '%s' "$v" | sed "s/'$OLD@sb4edge'/'$NEW@sb4edge'/") ;;
+	esac
+	dconf write "$k" "$v"
+done
+
+d=$(dconf dump "/org/gnome/shell/extensions/$OLD/")
+if [ -n "$d" ]; then
+	[ -n "$(dconf dump "/org/gnome/shell/extensions/$NEW/")" ] ||
+		printf '%s\n' "$d" | dconf load "/org/gnome/shell/extensions/$NEW/"
+	dconf reset -f "/org/gnome/shell/extensions/$OLD/"
+fi
+exit 0

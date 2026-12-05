@@ -7,12 +7,20 @@ changes or removes a tweak. If a rule gets in the way, stop and ask; do not work
 
 ## 1. One source of truth
 
-- **This repository** (`~/src/SB4-Edge-Linux`, GitHub `rafaelmnz/SB4-Edge-Linux`) holds every tweak meant for any
-  Galaxy Book4 Edge: scripts, units, rules, config defaults, patches.
-- **Machine-only settings** (Wi-Fi country, a pinned MAC address, Citrix, RustDesk, Windows partition UUIDs,
-  anything with personal data) never go in this repo: it is public. They live in the private repo
-  `rafaelmnz/system-tweaks` (`~/src/system-tweaks`, see its `CLAUDE.md`), installed as local overrides under `/etc`.
-  A file belongs in one of the two repos, never both.
+- **This repository** (`~/src/SB4-Edge-Linux`, GitHub `rafaelmnz/SB4-Edge-Linux`, public) holds what everybody with
+  a Galaxy Book4 Edge can use: drivers, kernel and GNOME updates, firmware, boot, fixes for Linux errors, hardware
+  features (fingerprint renaming, the Lock/Unlock Windows folder) and GNOME improvements the owner would like to see
+  in a future GNOME release (the features of Book 4 Edge Tweaks, Hide Top Bar multi-monitor, Top Bar Organizer,
+  SimpleWeather, external monitor brightness): scripts, units, rules, config defaults, patches.
+- **The owner's personal touch** never goes in this repo: what exists only for his own apps, accounts and way of
+  working (RustDesk, Citrix, Syncthing, OneDrive, his app updater), his dotfiles, shortcuts and settings values
+  (Wi-Fi country, a pinned MAC address, Windows partition UUIDs), and anything with personal data. It lives in the
+  private repo `rafaelmnz/system-tweaks` (`~/src/system-tweaks`, see its `CLAUDE.md`), installed by its own package
+  `system-tweaks` or as local overrides under `/etc`.
+- **The test** (rule of 2026-12-04): "would this be wanted in GNOME or Ubuntu for everyone?" goes here; "this is for
+  my apps or my setup" goes to system-tweaks. A file belongs in one of the two repos, never both; something found
+  in the wrong one is moved, not copied. If it is not clear, ask.
+- **Few branches:** commit on `main`; no extra branches or pull requests unless asked.
 - **Never edit an installed file in place** (`/usr/lib/sb4edge/*`, units, rules, `/etc/...`). Edit the repo, rebuild,
   reinstall. A quick on-machine test edit is fine only if the same change lands in the repo in the same session, and
   the installed file is then reinstalled from the repo.
@@ -76,7 +84,7 @@ move or rename a file, add its old path to `debian-tweaks/legacy-paths`.
 
 1. Check what is there now: `tools/drift-check.sh` (read-only, no root), `dpkg -S <path>` (who owns it), and the
    repo file it should come from.
-2. Change the repo first, on a branch.
+2. Change the repo first, on `main` (a branch only for an experiment; delete it once merged).
 3. Install, then verify the installed file matches the repo and the service, rule or hook actually runs (journal).
 4. Remove whatever the change replaced: old script names, units, `.wants` links, drop-ins (add their old paths to
    `debian-tweaks/legacy-paths`, `-` for a retired file). `tools/drift-check.sh` must end with "No drift."

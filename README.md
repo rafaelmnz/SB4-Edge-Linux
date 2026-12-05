@@ -59,6 +59,10 @@ now sleep, but the chip's main power rail never collapses yet (under investigati
 
 ## What the build includes
 
+**What belongs here:** everything every Galaxy Book4 Edge owner can use: drivers, kernel and GNOME updates, firmware,
+boot, fixes for Linux errors, hardware features, and GNOME improvements I would like to see in a future GNOME release.
+Tweaks that exist only for my own apps and setup are not part of this repository.
+
 - **Kernel**: mainline Linux v7.4-rc5 with Maxim Storetvedt's Galaxy Book4 Edge devicetree series and this
   project's changes (`patches/kernel`), packaged as `linux-image-7.4.0-rc5-sb4edge`, wrapped in the stubble EFI
   stub so the devicetree is chosen from the SMBIOS hardware IDs.
@@ -82,7 +86,7 @@ now sleep, but the chip's main power rail never collapses yet (under investigati
   Users -> Fingerprint can relabel which finger a print is. An apt hook rebuilds both packages with the patches when Ubuntu
   updates them.
 - **GNOME extensions** (`overlay/gnome/extensions/*.zip`, in `sb4edge-tweaks`, enabled by default): the project's own
-  `sb4edge-tweaks-xr` (screenshot, OCR, overview and RustDesk helpers, dock and top bar kept hidden over chosen
+  `sb4edge-tweaks` (screenshot, OCR, overview, Caps/Num Lock status, dock and top bar kept hidden over chosen
   fullscreen apps), Brightness control using ddcutil (a slider
   per external monitor, with defaults tested over HDMI on a Samsung Odyssey G95NC), Hide Top Bar (Multi-Monitor,
   with fixes), SimpleWeather and Top Bar Organizer Plus. Installed system-wide only, never per user.

@@ -64,7 +64,7 @@ cat <<EOF
 # 13. Boot: no "Loading Linux ..." text between rEFInd and the boot splash, no blinking cursor.
 # 14. GNOME extensions of the reference laptop, installed system-wide and on by default (unless you chose your own):
 #     auto-hiding top bar on every monitor, top bar organizer, weather, screenshot without the selection box, OCR
-#     from a screen area, RustDesk window helper, and overview: Esc / a click on empty space closes it and a click on
+#     from a screen area, and overview: Esc / a click on empty space closes it and a click on
 #     a neighbouring workspace switches to it. Ubuntu's snap search add-on (broke Esc in the overview) is turned off.
 # 15. Ubuntu Dock: no more flicker or hiding by itself over maximized windows (Firefox) on the 166 % panel; reveals
 #     reliably at the screen edge and forgives small pointer jumps. Fullscreen windows (Citrix, RustDesk) on that
@@ -82,7 +82,7 @@ cat <<EOF
 #     the initramfs are removed; next boot).
 # 20. Battery: the percentage no longer drops to 4 %/7 % or jumps to 100 % for a moment; Resources shows the design
 #     capacity (next boot).
-# 21. The project's own GNOME extensions (screenshot, OCR, overview, RustDesk window helper) are now one extension,
+# 21. The project's own GNOME extensions (screenshot, OCR, overview) are now one extension,
 #     Book 4 Edge Tweaks, with a switch per feature in its preferences; the four old ones are removed. It also cleans
 #     up after the extra top bars of the auto-hiding top bar ("already disposed" errors and leaked work after every
 #     monitor change or unlock), and shows the accessibility menu only when "Always Show Accessibility Menu" is on,
@@ -457,13 +457,13 @@ if put LIDP /usr/share/sb4edge/patches/gnome-control-center/sb4edge-lid-close.pa
 fi
 
 # GNOME extensions: installed by sb4edge-tweaks (a copy in ~/.local/share/gnome-shell/extensions still takes
-# precedence). Replaced by sb4edge-tweaks-xr@sb4edge (2026-11-22): removed where this script installed them.
+# precedence). Replaced by sb4edge-tweaks@sb4edge (2026-11-22): removed where this script installed them.
 for uuid in no-screenshot-box-xr@sb4edge tesseract-ocr-xr@sb4edge sb4edge-overview-close@sb4edge rustdesk-window@sb4edge; do
 	X=/usr/share/gnome-shell/extensions/$uuid M=/var/lib/sb4edge/extensions/$uuid.sha256
 	[ -f "$M" ] || continue
 	if [ -d "$X" ]; then
 		backup "$X"; rm -rf "$X"
-		echo "removed: extension $uuid (now part of sb4edge-tweaks-xr@sb4edge)"; changed=1
+		echo "removed: extension $uuid (now part of sb4edge-tweaks@sb4edge)"; changed=1
 	fi
 	rm -f "$M"
 done
