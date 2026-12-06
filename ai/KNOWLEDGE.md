@@ -1,6 +1,6 @@
 # Samsung Galaxy Book4 Edge 16" on Linux: knowledge base
 
-Distilled, distribution-independent facts from building SB4-Edge-Linux (Ubuntu 27.04 (26.04.1 before), kernel 7.4-rc4). Written
+Distilled, distribution-independent facts from building SB4-Edge-Linux (Ubuntu 27.04 (26.04.1 before), kernel 7.4-rc5). Written
 for people and AI agents who want to reproduce, verify or redo this work in another way (another distribution,
 upstream patches, a different userspace). Each section: **hardware**, **what was wrong**, **the fix used here**,
 **how it was verified**, **open points / alternatives**. File paths refer to this repository. The chronological log

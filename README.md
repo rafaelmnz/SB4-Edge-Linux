@@ -8,8 +8,20 @@ userspace pieces this laptop needs.
 
 ## Download
 
-Ready-made ISOs are on the [Releases](https://github.com/rafaelmnz/SB4-Edge-Linux/releases) page, split in parts
-because GitHub limits each file to 2 GB. Download every `.part*` file plus `SHA256SUMS`, then join and check:
+Everything is in one release, the [latest one](https://github.com/rafaelmnz/SB4-Edge-Linux/releases/latest)
+(older releases are removed when a new one comes out):
+
+| File | What it is |
+|---|---|
+| `ubuntu-27.04-sb4edge-desktop-arm64.iso.part1..3` | The installer/live ISO, split in parts |
+| `sb4edge-tweaks_<version>_arm64.deb` | Every system tweak, fix, driver (DKMS) and GNOME extension of this project, as one package |
+| `linux-image-…-sb4edge_…_arm64.deb`, `linux-headers-…` | The kernel; the headers are needed to build the drivers |
+| `sb4edge-media_<date>_arm64.tar` | Newest video/graphics stack (FFmpeg, GStreamer, Mesa, qcom-va-driver from upstream git) |
+| `sb4edge-update.sh` | Brings an existing install up to date in one step (embeds the package above) |
+| `sb4edge-ai-bundle.md` | All docs and text sources in one file |
+| `SHA256SUMS` | Checksums of every file |
+
+The ISO is split in parts because GitHub limits each file to 2 GB. Download every `.part*` file plus `SHA256SUMS`, then join and check:
 
 ```sh
 cat ubuntu-27.04-sb4edge-desktop-arm64.iso.part* > ubuntu-27.04-sb4edge-desktop-arm64.iso
@@ -19,8 +31,8 @@ shasum -a 256 -c SHA256SUMS      # Linux: sha256sum -c SHA256SUMS
 (Windows: `copy /b ubuntu-27.04-sb4edge-desktop-arm64.iso.part1 + ...part2 + ...part3 ubuntu-27.04-sb4edge-desktop-arm64.iso`.)
 Or build it yourself with `build.sh` (below).
 
-**Already installed?** Fixes made after a release come as `sb4edge-update.sh` on the same release page: run
-`sudo sh sb4edge-update.sh` once (no reinstall). It installs the system tweaks as one package, `sb4edge-tweaks` (see below; it
+**Already installed?** Run the release's `sb4edge-update.sh` once with `sudo sh sb4edge-update.sh` (no reinstall),
+or install just the package: `sudo apt install ./sb4edge-tweaks_<version>_arm64.deb`. It installs the system tweaks as one package, `sb4edge-tweaks` (see below; it
 replaces the earlier second package `sb4edge-tweaks-standard`), keeps your settings in `/etc`, and removes the files
 earlier versions placed by hand (changed ones are moved to `/var/lib/sb4edge/legacy/`). For a kernel update, download
 the matching image and headers packages from the same release and put them next to the script (the drivers are built
@@ -179,6 +191,9 @@ another way (another distribution, upstream patches):
   model as-is. Rebuild it with `scripts/make-ai-bundle.py`.
 
 ## Building
+
+The git history was rewritten on 2026-12-06 (author identities only, same files): a clone made before that date
+needs a fresh `git clone` (or `git fetch && git reset --hard origin/main`).
 
 Needs an arm64 host with Docker (an Apple Silicon Mac works) and about 60 GB of disk.
 
