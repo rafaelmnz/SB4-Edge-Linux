@@ -4,12 +4,13 @@
 # (hotel guest Wi-Fi, 2026-11-25), while their 2.4 GHz radios still reach it. Every 15 s:
 #  - not connected: a saved network in range gets "5 GHz allowed" if its 5 GHz signal >= -65 dBm, else "2.4 only";
 #  - on 5 GHz below -73 dBm for ~45 s, with a stronger 2.4 GHz access point of the same network: switch to 2.4;
-#  - on 2.4 (set by us): every 5 min a scan; 5 GHz >= -62 dBm in 4 checks in a row: switch back (not during Citrix).
+#  - on 2.4 (set by us): every 5 min a scan; 5 GHz >= -62 dBm in 4 checks in a row: switch back (not while an app of
+#    BAND_HOLD_APPS runs, e.g. Citrix Workspace's wfica: a band switch drops its session).
 # Changes are "nmcli connection modify --temporary" (in memory only). Networks with a band set by the user are
-# left alone. Settings: /etc/default/sb4edge-wifi (BAND_STEER=no turns it off).
+# left alone. Settings: /etc/default/sb4edge-wifi (BAND_STEER=no turns it off, BAND_HOLD_APPS).
 import json, os, re, subprocess, sys, time
 
-CONF = {"BAND_STEER": "yes", "BAND_5G_MIN": "-65", "BAND_5G_BACK": "-62", "BAND_24_BELOW": "-73"}
+CONF = {"BAND_STEER": "yes", "BAND_5G_MIN": "-65", "BAND_5G_BACK": "-62", "BAND_24_BELOW": "-73", "BAND_HOLD_APPS": "wfica"}
 try:
     for l in open("/etc/default/sb4edge-wifi"):
         m = re.match(r"\s*([A-Z0-9_]+)=\"?([^\"#\n]*)", l)
@@ -17,6 +18,7 @@ try:
 except OSError: pass
 if CONF["BAND_STEER"].lower() in ("no", "0", "false"): sys.exit(0)
 MIN5, BACK5, LOW5 = int(CONF["BAND_5G_MIN"]), int(CONF["BAND_5G_BACK"]), int(CONF["BAND_24_BELOW"])
+HOLD_APPS = CONF["BAND_HOLD_APPS"].split()
 STATE = "/run/sb4edge-wifi-band.json"
 
 def run(*a, t=20):
@@ -60,7 +62,8 @@ def set_band(u, name, band, why):
     nm("con", "modify", "--temporary", u, "802-11-wireless.band", band)
     if band == "": tried5[u] = time.time()
     log(f"{name}: {'2.4 GHz only' if band == 'bg' else '5 GHz allowed'} ({why})")
-def citrix(): return run("pgrep", "-x", "wfica").strip() != ""
+# A running app of BAND_HOLD_APPS (process names) pauses the switch back to 5 GHz.
+def hold_app(): return any(run("pgrep", "-x", p).strip() for p in HOLD_APPS)
 
 try: st = json.load(open(STATE))
 except Exception: st = {"managed": {}}
@@ -100,7 +103,7 @@ while True:
                         if time.time() - last_scan > 300:
                             run("iw", "dev", dev, "scan", "trigger"); last_scan = time.time()
                         up = up + 1 if b5 is not None and b5 >= BACK5 else 0
-                        if up >= 4 and not citrix() and blocked5.get(cu, 0) < time.time():
+                        if up >= 4 and not hold_app() and blocked5.get(cu, 0) < time.time():
                             set_band(cu, n, "", f"5 GHz at {b5:.0f} dBm"); managed[cu] = ""
                             run("nmcli", "con", "up", cu, "ifname", dev, t=90); up = 0
         elif state in (30, 20):                                   # disconnected: choose before NM retries

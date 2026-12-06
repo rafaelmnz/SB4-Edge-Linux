@@ -2,3 +2,9 @@
 # skips its "which country am I in" scan, which blocked all other scans for ~7 s and delayed the first connection.
 # Empty: the chip finds out by itself (slower).
 COUNTRY=
+
+# Band choice (sb4edge-wifi-band.service), for networks with both 2.4 and 5 GHz. BAND_STEER=no turns it off.
+# Process names (space-separated) that pause the switch back from 2.4 to 5 GHz while one of them runs: a band
+# switch drops the connection for a moment, which ends remote sessions. Default: Citrix Workspace's wfica.
+# Empty: always switch back when 5 GHz is strong again.
+BAND_HOLD_APPS="wfica"
