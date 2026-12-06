@@ -2,7 +2,27 @@
 # Block suspend while an external monitor (HDMI or USB-C DisplayPort) is connected. After s2idle the msm DisplayPort driver cannot reach the
 # RTD2171 DP-to-HDMI bridge again: every connector probe times out and GNOME's display thread stays blocked for
 # minutes (black screen, frozen desktop). Without a monitor on HDMI the laptop suspends normally.
+#
+# Safety net: when the last external monitor goes away while the lid is closed and the screens were blanked, GNOME
+# lights the built-in panel again; that modeset can fail (msm_dp "Failed link training", then dpu vblank/frame done
+# timeouts) and leave gnome-shell frozen, so GNOME never suspends and the power key does nothing. If that failure
+# shows up in the kernel log right after such an unplug and the lid is still closed, suspend from here instead.
+WAIT=6      # seconds after the unplug before looking at the lid and the kernel log
+FAIL='Failed link training|DP display prepare failed|frame done timeout|vblank timeout'
 hold=
+lid_closed() {
+	busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager LidClosed \
+		2>/dev/null | grep -q true
+}
+safety_net() {
+	since=$1
+	sleep "$WAIT"
+	lid_closed || return 0
+	grep -qx connected /sys/class/drm/card*-HDMI-A-*/status /sys/class/drm/card*-DP-*/status 2>/dev/null && return 0
+	journalctl -k -q --no-pager -o cat --since "@$since" | grep -qE "$FAIL" || return 0
+	echo "lid closed and the display failed after the unplug (GNOME may be frozen): suspending"
+	systemctl suspend
+}
 check() {
 	if grep -qx connected /sys/class/drm/card*-HDMI-A-*/status /sys/class/drm/card*-DP-*/status 2>/dev/null; then
 		[ -n "$hold" ] && kill -0 "$hold" 2>/dev/null && return
@@ -11,6 +31,7 @@ check() {
 		hold=$!; echo "HDMI connected: suspend blocked"
 	elif [ -n "$hold" ]; then
 		kill "$hold" 2>/dev/null; wait "$hold" 2>/dev/null; hold=; echo "HDMI disconnected: suspend allowed"
+		safety_net "$(($(date +%s) - 2))" &
 	fi
 }
 trap '[ -n "$hold" ] && kill "$hold"; exit 0' TERM INT

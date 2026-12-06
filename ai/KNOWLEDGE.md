@@ -325,6 +325,13 @@ implemented but not tested on hardware; **[open]** not solved.
   (-110) and idle power does not improve (5.12 vs 4.99 W) [verified]. `mem_sleep_default=s2idle` (7.4-rc4 also offers deep, which returns immediately on
   this machine). `sb4edge-hdmi-sleep-guard` keeps the laptop from suspending with an HDMI adapter attached, since
   unplugging it during/after sleep crashed the machine.
+- Lid closed + last external monitor unplugged while the screens were blanked (idle): mutter lights the eDP panel again
+  with the lid shut and the modeset fails (msm_dp `Failed link training` rc=-104, then dpu `vblank timeout` /
+  `frame done timeout`); gnome-shell stays frozen, so gsd never suspends and the power key does nothing (one case,
+  2026-12-05). The same unplug with the screens on worked. `sb4edge-hdmi-sleep-guard` checks the kernel log 6 s after
+  such an unplug and runs `systemctl suspend` if those errors appear and the lid is still closed. Whether the panel
+  really cannot train with the lid shut (EC cutting panel power?) is not verified; whether the resume recovers the
+  display is untested.
 - On battery, two completed s2idle cycles on 7.4-rc4 used about 11 percentage points per hour combined. The Wi-Fi
   PCIe L2 acknowledgement timed out in both. The host driver continues link shutdown after that timeout. The EC
   battery driver now drains its five-second poll before suspend and queues a fresh read on resume. To check actual

@@ -145,6 +145,10 @@ cat <<EOF
 #     extra top bars of other monitors now stay hidden over a fullscreen window too, like the main one.
 # 41. Book 4 Edge Tweaks lost the "-xr" ending of its internal name; your settings and its place in your extension
 #     list move by themselves at the next login. Its RustDesk window helper is gone: it served one personal setup.
+# 2026-12-05:
+# 42. Closing the lid and unplugging HDMI while the screens were blanked could freeze the desktop: GNOME lit the
+#     built-in panel again with the lid shut, that failed, and the laptop neither slept nor reacted to the power key.
+#     sb4edge-hdmi-sleep-guard now spots that failure in the kernel log and suspends the laptop itself.
 set -eu
 KREL=$KREL
 KVER=$KVER

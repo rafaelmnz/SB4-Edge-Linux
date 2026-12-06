@@ -1314,3 +1314,26 @@ or accounts.
   by one personal remote-desktop helper) is removed, with its `feature-rustdesk` key. Nothing else in the image used
   it. The `fullscreen-panels` feature stays: its app list is empty by default and works for any app.
 - A leftover `feature-rustdesk` value in a user's dconf is harmless (GSettings ignores keys the schema lacks).
+
+## 2026-12-05 Lid closed + HDMI unplugged: frozen desktop, safety net in the HDMI sleep guard
+
+- HDMI unplugged and lid closed in the same second, 11 min after the screens had blanked from idle: mutter hit
+  `meta_monitor_manager_get_logical_monitor_from_number` assertions, lit the built-in panel again (`sb4edge-kbd-ambient`:
+  "display on"), and the kernel logged `msm_dp_ctrl_link_train_1_2 ... link training #1 on phy 0 failed. ret=-6`,
+  `Failed link training (rc=-104)`, then repeated dpu `vblank timeout` / `enc40 frame done timeout`. gnome-shell went
+  unresponsive (at-spi disabled it, gsd-power timed out on the idle monitor), so the lid never suspended the laptop,
+  opening the lid showed nothing and seven power-key presses were ignored (GNOME holds handle-power-key). Hard reset.
+- Earlier the same day the same unplug-then-close (2 s apart) with the screens on went fine: no modeset was needed and
+  gsd suspended 11 s later. The failure needs the panel to be turned on from off with the lid shut. Which connector
+  "phy 0" is was not determined (HDMI was already reported disconnected, so most likely the eDP panel).
+- Suspending right at the unplug cannot beat mutter (same second), so `sb4edge-hdmi-sleep-guard` got a safety net
+  instead: 6 s after the last external monitor goes away, if logind's `LidClosed` is true, no external monitor came
+  back and the kernel log since the unplug has one of those errors, it runs `systemctl suspend` (a frozen shell only
+  holds delay inhibitors). Dry-run against the journal: fires for this case, stays quiet for the good 07:03 unplug;
+  the error strings appear in no other boot. Untested on a real freeze: whether the resume brings the display back.
+- Separate the same evening: Moonlight start, then the GMU stopped answering (`HFI_H2F_MSG_GX_BW_PERF_VOTE ... timed
+  out`, `Timeout waiting for GMU OOB set GPU_SET`) and the GPU looped on `hangcheck detected gpu lockup` (offending task
+  gnome-shell) until a hard reset. Moonlight had started 6 times on the same kernel (7.4rc5-2, GMU driver series,
+  no clk/pd_ignore_unused) without trouble; first GMU hang seen. If it repeats: one boot with
+  `clk_ignore_unused pd_ignore_unused` back to tell whether a clock or power domain now gated is the cause.
+

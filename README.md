@@ -53,7 +53,7 @@ too.
 | Windows (BitLocker) partitions | works | opened in Files with the BitLocker password or recovery key; the Windows drive is read-only, with *Unlock folder* / *Lock folder* in Files' right-click menu |
 | Fingerprint reader | works | EgisTec 1c7a:05a1 in the power button: GNOME login and lock screen (one touch on the user list picks your account and logs in), sudo; prints stay on the sensor (SDCP) and can be shared with Windows Hello; relabel fingers in Settings |
 
-Known issues: switching a USB-C port from DisplayPort back to USB 3 can fail until reboot; Secure Boot must be off
+Known issues: switching a USB-C port from DisplayPort back to USB 3 can fail until reboot; unplugging an external monitor while the lid is closed and the screens are blanked can make the built-in panel fail to come back on (the laptop is then put to sleep, see `docs/DEVELOPMENT-NOTES.md`); Secure Boot must be off
 (the kernel is not signed); sleep with the lid closed uses about 1.9 W (3.7 % per hour): the CPUs and the memory
 now sleep, but the chip's main power rail never collapses yet (under investigation, see `docs/DEVELOPMENT-NOTES.md`). The 14" model shares most of the devicetree but is untested.
 
