@@ -16,7 +16,8 @@ implemented but not tested on hardware; **[open]** not solved.
 - Internal storage is **UFS** (`/dev/sda`), not NVMe. Windows layout: ESP 260 MB (label SYSTEM), MSR, BitLocker C:,
   Recovery.
 - Boots Linux with a **devicetree** (no usable ACPI for Linux). The DTB is selected at boot by the **stubble** EFI
-  stub from SMBIOS CHIDs (`package/usr/share/sb4edge/hwids/*.json`, computed by `chid.py`), so one kernel image serves several models.
+  stub from SMBIOS CHIDs (`package/usr/share/sb4edge/hwids/*.json`, computed by `chid.py`), so one kernel image serves several models. A model whose CHIDs are in no hwids file gets no DTB: black screen,
+  then a reset back to Windows (seen on the 14" until its DTB and CHIDs were added).
 - **Secure Boot must be off** (the stubble-wrapped kernel is unsigned). With Secure Boot off, BitLocker measures the
   boot path: Windows asks for the recovery key once after the boot menu changes;
   `manage-bde -protectors -disable C: -RebootCount 1` then a boot via the new path reseals it.
@@ -188,7 +189,10 @@ implemented but not tested on hardware; **[open]** not solved.
 
 - ADSP AudioReach. Four speakers: **WSA883x** (not WSA884x as in early DTs) at SoundWire addr 1/2 on two masters
   (tweeters / woofers). Topology `X1E80100-GalaxyBook4Edge-tplg.bin`, four-speaker UCM (`overlay/audio`), PipeWire
-  upmix. Volume cap raised (mainline -3 dB ~ half of Windows loudness).
+  upmix. Volume cap raised (mainline -3 dB ~ half of Windows loudness). ALSA finds the UCM through a link named
+  after the card's long name (`conf.d/x1e80100/SAMSUNGELECTRONICSCO.LTD.-GalaxyBook4Edge-2.1-<board>.conf`); a
+  board without a link (each region/keyboard SKU has its own, e.g. NP960XMA_KB1US) falls back to the stock
+  Qualcomm profile and only shows Dummy Output.
 - A DSP-rejected graph open on resume led to repeated format errors because the driver cached the rejected
   graph. Patch 0013 returns the open error to ALSA and drops the failed graph so a later open can retry.
 - Headphone jack (wcd938x) [verified]. A UCM include missing from Ubuntu's alsa-ucm-conf made alsaucm reject the

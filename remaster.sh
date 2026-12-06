@@ -271,12 +271,9 @@ chroot "$B" glib-compile-schemas /usr/share/glib-2.0/schemas
 # The real cause (verified 2026-11-15): the login screen dims the panel when idle (idle-brightness 30% = 628/2047)
 # and a session started from it keeps that level. GDM compiles /usr/share/gdm/dconf at every start.
 # Audio (sources in overlay/audio/SOURCE): ADSP topology, four-speaker WSA883x UCM linked under the card's long name
-# (DMI vendor-product-version-board) for both sizes, amps kept runtime-active, PipeWire upmix to the woofers.
-mkdir -p "$B/usr/share/alsa/ucm2/conf.d/x1e80100"
-for n in NP960XMB_KB1US NP944XMA_MC1US; do
-    ln -sf ../../Samsung/GalaxyBook4Edge/GalaxyBook4Edge.conf \
-        "$B/usr/share/alsa/ucm2/conf.d/x1e80100/SAMSUNGELECTRONICSCO.LTD.-GalaxyBook4Edge-2.1-$n.conf"
-done
+# (DMI vendor-product-version-board) for each known board, amps kept runtime-active, PipeWire upmix to the woofers.
+# The long-name links come with sb4edge-tweaks (package/usr/share/alsa/ucm2/conf.d/x1e80100/).
+[ -L "$B/usr/share/alsa/ucm2/conf.d/x1e80100/SAMSUNGELECTRONICSCO.LTD.-GalaxyBook4Edge-2.1-NP960XMB_KB1US.conf" ] || { echo "UCM long-name links (sb4edge-tweaks) missing"; exit 1; }
 # Internal mics: the VA capture graph only starts with 4 channels (51-sb4edge-mic.conf explains)
 # Mic gain +32 dB (UCM HiFi.conf) and WebRTC noise suppression as the default input (the DMICs hiss at that gain)
 # Fluence (fluence/NOTES.md): "Microphone (Fluence)", the default input. Topology MultiMedia8 runs Samsung's mic EQ +
@@ -319,8 +316,13 @@ done
 [ -f "$FW/qcvss8380.mbn" ] || { echo "video codec firmware missing"; exit 1; }
 # The camera (CCI0 + CAMSS + OV02C10) is in the deb's DTB since 7.4rc2-10 (patches/sb4edge-local/0012), so the
 # default entries and installed systems have it; the separate camera-test entry is gone.
+# Both sizes: stubble picks the DTB whose hwids (package/usr/share/sb4edge/hwids) match the SMBIOS CHIDs. Without a
+# match no DTB is loaded and the kernel dies before the screen comes up (the 14" rebooted to Windows, issue #2).
+DTB14="$B/usr/lib/linux-image-$KVER/qcom/x1e80100-samsung-galaxy-book4-edge-14.dtb"
+[ -f "$DTB14" ] || { echo "kernel deb lacks the 14\" DTB"; exit 1; }
 ukify build --stub=/usr/lib/stubble/stubble.efi --linux="$I" --hwids=/work/package/usr/share/sb4edge/hwids \
     --devicetree-auto="$B/usr/lib/linux-image-$KVER/qcom/x1e84100-samsung-galaxy-book4-edge-16.dtb" \
+    --devicetree-auto="$DTB14" \
     --uname="$KVER" --output="$I.stubble"
 mv "$I.stubble" "$I"
 python3 - "$I" <<"PY"
@@ -328,7 +330,7 @@ import pefile, sys
 p = pefile.PE(sys.argv[1], fast_load=True)
 names = [s.Name.rstrip(b"\0").decode() for s in p.sections]
 print("sections:", names)
-assert any(n.startswith(".dtbauto") for n in names), "kernel was not wrapped with stubble"
+assert sum(n.startswith(".dtbauto") for n in names) >= 2, "kernel was not wrapped with stubble (both DTBs)"
 PY
 ls -la "$B/boot"
 

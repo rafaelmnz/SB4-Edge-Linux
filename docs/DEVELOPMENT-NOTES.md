@@ -49,7 +49,8 @@ Kernel 7.4rc2-5 (sb4-src tree, patches/sb4edge-local/0001-0005 applied; 0006 app
   Tailscale (>10 min): suspect a hang (camss/camera nodes are now in the base DT). Logs, if any, in the stick's
   writable partition: sb4dev/logs/.
 Audio (overlay/audio, from omarchy): topology X1E80100-GalaxyBook4Edge-tplg.bin, four-speaker UCM linked for both
-  long names (…-2.1-NP960XMB_KB1US / NP944XMA_MC1US), WSA883x runtime-PM udev rule, PipeWire upmix. In remaster.sh.
+  long names (…-2.1-NP960XMB_KB1US / NP944XMA_MC1US), WSA883x runtime-PM udev rule, PipeWire upmix. In remaster.sh
+  (since 2026-12-06 the links are in sb4edge-tweaks, plus NP960XMA_KB1US).
   Card failure seen on -4: wcd938x set_jack with mbhc=NULL, wcd938x_soc_codec_probe never ran, qcom-apm CMD timeout;
   probably the missing topology + wrong WSA884x nodes. Untested with the fixes.
 Keyboard backlight: extra/samsung-galaxybook-kbd (LED class "samsung-galaxybook::kbd_backlight", EC 0x62 on i2c5,
@@ -1391,3 +1392,11 @@ or accounts.
   /etc/machine-id (and drops a regular /var/lib/dbus/machine-id) in every layer before packing it and fails the
   build if any layer still has one. The live session no longer opens SimpleWeather's welcome dialog over the
   installer: a dconf default in the live layer only (overlay/live); installed systems still show it.
+- 2026-12-06, GitHub issues: (#2) the 14" (X1E-80-100) showed a black screen and rebooted to Windows: the
+  stubble-wrapped kernel only carried the 16" DTB and 16" CHIDs, so on the 14" no devicetree matched and the
+  kernel started without one. The 14" DTB (built by patch 0003) and its CHIDs
+  (`package/usr/share/sb4edge/hwids/x1e80100-samsung-galaxy-book4-edge-14.json`, the same values omarchy and
+  arewearmyet publish) are now in the ISO kernel and in `/etc/kernel/postinst.d/50-sb4edge-stubble`; remaster.sh
+  fails if the 14" DTB is missing. (#16) A 16" with board `NP960XMA_KB1US` got no UCM profile (Dummy Output):
+  the long-name links were made by a loop in remaster.sh for two boards only. They are now real symlinks in the
+  package (`/usr/share/alsa/ucm2/conf.d/x1e80100/`), with NP960XMA_KB1US added, so updates fix installed systems.
