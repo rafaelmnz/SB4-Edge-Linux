@@ -8,3 +8,10 @@ sb4edge-tweaks: package-installs-apt-preferences [etc/apt/preferences.d/sb4edge-
 # they are not installed).
 sb4edge-tweaks: package-installs-apt-preferences [etc/apt/preferences.d/sb4edge-libcamera]
 sb4edge-tweaks: package-installs-apt-preferences [etc/apt/preferences.d/sb4edge-libfprint]
+# Qualcomm Hexagon DSP code from the Windows ADSP package (windows-files/adsp), loaded by the ADSP through adsprpcd,
+# not by the host: other architecture, as Windows ships it.
+sb4edge-tweaks: binary-from-other-architecture [usr/lib/sb4edge/fluence/adsp/*]
+sb4edge-tweaks: unstripped-binary-or-object [usr/lib/sb4edge/fluence/adsp/*]
+sb4edge-tweaks: shared-library-lacks-stack-section [usr/lib/sb4edge/fluence/adsp/*]
+sb4edge-tweaks: shared-library-lacks-prerequisites [usr/lib/sb4edge/fluence/adsp/*]
+sb4edge-tweaks: hardening-no-relro [usr/lib/sb4edge/fluence/adsp/*]

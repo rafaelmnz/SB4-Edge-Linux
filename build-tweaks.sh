@@ -60,6 +60,11 @@ install -Dm755 "$FRPC/sbin/adsprpcd" "$FD/adsprpcd"
 mkdir -p "$FD/lib" "$FD/adsp"
 cp -a "$FRPC"/lib/libadsprpc.so* "$FRPC"/lib/libadsp_default_listener.so* "$FD/lib/"
 cp -a "$WADSP"/. "$FD/adsp/"
+# Host binaries stripped (the Hexagon files in adsp/ run on the DSP and stay as Windows ships them); libraries 0644.
+for b in "$R"/usr/lib/sb4edge/ssc/* "$FD/adsprpcd" "$FD"/lib/*; do
+	[ -L "$b" ] || strip --strip-unneeded "$b"
+done
+chmod 644 "$R/usr/lib/sb4edge/ssc/libssc.so.2" "$FD"/lib/*.so.*.*
 # rEFInd boot menu, copied to the EFI partition by sb4edge-refind.service.
 dpkg-deb -x "$REFIND" "$T/refind"
 install -Dm644 "$T/refind/usr/share/refind/refind/refind_aa64.efi" "$R/usr/lib/sb4edge/refind/refind_aa64.efi"
