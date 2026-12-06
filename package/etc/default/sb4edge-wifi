@@ -3,7 +3,13 @@
 # Empty: the chip finds out by itself (slower).
 COUNTRY=
 
-# Band choice (sb4edge-wifi-band.service), for networks with both 2.4 and 5 GHz. BAND_STEER=no turns it off.
+# Band choice by signal (sb4edge-wifi-band.service) for networks with both 2.4 and 5 GHz and no band set by you:
+# 5 GHz when its signal is at least BAND_5G_MIN dBm, back from 2.4 at BAND_5G_BACK, down to 2.4 below BAND_24_BELOW.
+# BAND_STEER=no turns it off.
+BAND_STEER=yes
+BAND_5G_MIN=-65
+BAND_5G_BACK=-62
+BAND_24_BELOW=-73
 # Process names (space-separated) that pause the switch back from 2.4 to 5 GHz while one of them runs: a band
 # switch drops the connection for a moment, which ends remote sessions. Default: Citrix Workspace's wfica.
 # Empty: always switch back when 5 GHz is strong again.
