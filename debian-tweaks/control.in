@@ -5,11 +5,21 @@ Maintainer: rafaelmnz <69637001+rafaelmnz@users.noreply.github.com>
 Section: admin
 Priority: optional
 Installed-Size: @SIZE@
-Depends: libc6, python3, python3-evdev, python3-gi, iw, network-manager, udev, init-system-helpers (>= 1.60)
-Recommends: ntfs-3g, bindfs, zenity, ddcutil, systemd-ukify, stubble, python3-pefile, power-profiles-daemon, libnotify-bin, cryptsetup-bin, python3-nautilus
+Depends: libc6, python3, python3-evdev, python3-gi, iw, network-manager, udev, init-system-helpers (>= 1.60), dkms
+Recommends: ntfs-3g, bindfs, zenity, ddcutil, systemd-ukify, stubble, python3-pefile, power-profiles-daemon, libnotify-bin, cryptsetup-bin, python3-nautilus, fprintd, gir1.2-fprint-2.0, libfprint-2-2
+Provides: sb4edge-tweaks-standard
+Conflicts: sb4edge-tweaks-standard
+Replaces: sb4edge-tweaks-standard
 Homepage: https://github.com/rafaelmnz/SB4-Edge-Linux
 Description: Samsung Galaxy Book4 Edge system tweaks
  Scripts, systemd units, udev rules, sleep hooks, boot configuration
  (GRUB, dracut, stubble) and audio and sensor settings that make Ubuntu
  work on the Galaxy Book4 Edge (Snapdragon X Elite). Built from the
  package/ tree of SB4-Edge-Linux.
+ .
+ Also brings the laptop's out-of-tree drivers (EC battery and keyboard,
+ USB-C retimers, NPU load, UFS hold) as the DKMS module set
+ sb4edge-drivers, built for every -sb4edge kernel; the Fluence and light
+ sensor helpers; the rEFInd boot menu; and the fingerprint (Windows Hello
+ print import, one-touch login from the GDM user list) and camera files,
+ which are used where the rebuilt libfprint and libcamera are installed.

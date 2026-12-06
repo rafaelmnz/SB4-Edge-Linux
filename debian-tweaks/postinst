@@ -61,6 +61,11 @@ for l in /etc/systemd/system/*.wants/sb4edge-* /etc/systemd/user/*.wants/sb4edge
 	else rm -f "$l"; say "removed broken link $l"; fi
 done
 
+# Left by the rename of Book 4 Edge Tweaks (uuid sb4edge-tweaks-xr@sb4edge -> sb4edge-tweaks@sb4edge, 2026-12-04):
+# only the settings compiled by an older postinst remained in the old folder.
+X=/usr/share/gnome-shell/extensions/sb4edge-tweaks-xr@sb4edge
+if [ -d "$X" ] && ! dpkg-query -S "$X" >/dev/null 2>&1; then rm -rf "$X"; say "removed the old extension folder $X"; fi
+
 # 2. Units: enabled on first install, like debhelper does; a unit you turned off stays off.
 grep -v '^#' "$D/units" | while read -r kind u; do
 	[ -n "$u" ] || continue
@@ -110,17 +115,65 @@ if [ -n "$running" ]; then
 	dbus-send --system --type=method_call --dest=org.freedesktop.DBus / org.freedesktop.DBus.ReloadConfig >/dev/null 2>&1 || true
 	# Restarted only if already running. Not the sensors, Fluence or USB-C services: restarting the ADSP side can
 	# reset the laptop, and USB-C power changes wait for the next boot.
-	for u in sb4edge-fan sb4edge-backlight sb4edge-hdmi-sleep-guard sb4edge-wifi-band sb4edge-fnkeys; do
+	for u in sb4edge-fan sb4edge-backlight sb4edge-hdmi-sleep-guard sb4edge-wifi-band sb4edge-fnkeys sb4edge-fp-identify; do
 		deb-systemd-invoke try-restart "$u.service" >/dev/null 2>&1 || true
 	done
 fi
+# Fingerprint (used where the FPrint bindings are; inert elsewhere): the import's PAM session line
+# (pam-configs/sb4edge-fingerprint), then the login-screen overlay and the gdm-password token lines.
+command -v pam-auth-update >/dev/null && pam-auth-update --package || true
+[ ! -x /usr/lib/sb4edge/sb4edge-gnome-persist ] || /usr/lib/sb4edge/sb4edge-gnome-persist || true
 glib-compile-schemas /usr/share/glib-2.0/schemas 2>/dev/null || true
 for u in @EXTENSIONS@; do
 	S=/usr/share/gnome-shell/extensions/$u/schemas
 	[ ! -d "$S" ] || glib-compile-schemas "$S" 2>/dev/null || say "could not compile the settings of extension $u"
 done
 
-# 5. Boot: GRUB menu and initramfs when their inputs changed (first install: only remember them; the files were
+# 5. Drivers: the out-of-tree drivers (extra/ of SB4-Edge-Linux) as the DKMS module set sb4edge-drivers, built for
+#    every -sb4edge kernel whose headers are installed (later kernels: dkms' own kernel hook). Copies placed by hand
+#    in updates/ by earlier releases and update scripts are removed once the DKMS build for that kernel worked, so a
+#    failed build leaves the working drivers in place. A failure never stops the package install.
+DV=@VERSION@
+DRV="samsung_galaxybook_battery samsung_galaxybook_kbd gb4e_typec sb4_cdsp_stats icc_hold"
+if command -v dkms >/dev/null && [ -f "/usr/src/sb4edge-drivers-$DV/dkms.conf" ]; then
+	dkms status -m sb4edge-drivers -v "$DV" 2>/dev/null | grep -q . ||
+		dkms add -m sb4edge-drivers -v "$DV" >/dev/null 2>&1 || say "dkms add sb4edge-drivers/$DV failed"
+	for b in /usr/lib/modules/*-sb4edge/build; do
+		k=${b%/build}; k=${k##*/}
+		if [ ! -f "$b/Makefile" ]; then
+			say "drivers: no headers for $k (install linux-headers-$k, then: sudo dkms autoinstall -k $k)"; continue
+		fi
+		m0=$(sum $(find "/usr/lib/modules/$k/updates" -name '*.ko*' 2>/dev/null | sort))
+		if ! dkms build -m sb4edge-drivers -v "$DV" -k "$k" --force >/dev/null 2>&1; then
+			say "drivers: DKMS build for $k failed (see /var/lib/dkms/sb4edge-drivers/$DV/build/make.log); the drivers already there stay"
+			continue
+		fi
+		for m in $DRV; do
+			o=/usr/lib/modules/$k/updates/$m.ko
+			[ -f "$o" ] || continue
+			dpkg-query -S "$o" >/dev/null 2>&1 && continue
+			rm -f "$o"; say "drivers: removed the hand-placed $o (now built by DKMS)"
+		done
+		if dkms install -m sb4edge-drivers -v "$DV" -k "$k" --force >/dev/null 2>&1; then
+			say "drivers: sb4edge-drivers/$DV installed for $k"
+		else
+			say "drivers: dkms install for $k failed: run sudo dkms install sb4edge-drivers/$DV -k $k"
+		fi
+		depmod -a "$k" 2>/dev/null || true
+		# The battery driver loads from the initramfs: refresh it when the drivers changed (not on the first install:
+		# the image build and the installer make their own).
+		if [ -z "$first" ] && [ -e "/boot/initrd.img-$k" ] &&
+		   [ "$m0" != "$(sum $(find "/usr/lib/modules/$k/updates" -name '*.ko*' 2>/dev/null | sort))" ]; then
+			say "drivers changed for $k: rebuilding its initramfs"
+			if command -v dracut >/dev/null; then dracut --force --kver "$k" >/dev/null 2>&1 || say "dracut failed for $k"
+			else update-initramfs -u -k "$k" >/dev/null 2>&1 || say "update-initramfs failed for $k"; fi
+		fi
+	done
+else
+	say "drivers: dkms is not installed (sudo apt install dkms, then reinstall sb4edge-tweaks)"
+fi
+
+# 6. Boot: GRUB menu and initramfs when their inputs changed (first install: only remember them; the files were
 #    already in place before the package).
 g=$(sum /etc/default/grub.d/*sb4edge* /etc/grub.d/42_sb4edge_rescue)
 i=$(sum /etc/dracut.conf.d/sb4edge-* /usr/lib/modprobe.d/sb4edge-* /usr/lib/modules-load.d/sb4edge.conf "$P")

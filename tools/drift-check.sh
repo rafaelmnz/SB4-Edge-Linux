@@ -8,10 +8,11 @@
 set -u
 cd "$(dirname "$0")/.."
 verbose=; [ "${1:-}" = -v ] && verbose=1
-# sb4edge-tweaks everywhere; sb4edge-tweaks-standard where the extended install's rebuilt libfprint is.
 PKGS=sb4edge-tweaks
-dpkg-query -W -f='${Version}' libfprint-2-2 2>/dev/null | grep -q sb4edge && PKGS="$PKGS sb4edge-tweaks-standard"
-SRCS="package package-standard debian-tweaks debian-tweaks-standard build-tweaks.sh overlay/gnome/extensions"
+# What goes into the package (the same list as build-tweaks.sh, which takes its version from it).
+SRCS="package debian-tweaks build-tweaks.sh overlay/gnome/extensions patches/gnome-control-center
+      patches/gnome-settings-daemon refind/theme/sb4edge $(echo refind/refind_*_arm64.deb) windows-files/adsp extra/usbc
+      extra/samsung-galaxybook-battery extra/samsung-galaxybook-kbd extra/gb4e-typec extra/sb4-cdsp-stats extra/icc-hold"
 problems=0
 reported=" "
 say() { printf '%s\n' "$*"; }
@@ -20,6 +21,7 @@ seen() { case $reported in *" $1 "*) return 0 ;; esac; return 1; }
 info() { printf '  note   %s\n' "$*"; }
 
 say "== Packages"
+# shellcheck disable=SC2086
 rv=0.$(git log -1 --format=%cd --date=format:%Y%m%d.%H%M -- $SRCS)
 ok_pkgs=
 for PKG in $PKGS; do
@@ -27,13 +29,18 @@ for PKG in $PKGS; do
 	case $inst in
 	ii*)	iv=${inst#ii }; iv=${iv# }; ok_pkgs="$ok_pkgs $PKG"
 		if dpkg --compare-versions "$iv" lt "$rv"; then
-			bad "$PKG $iv is installed, the repo has changes up to $rv: ./build-tweaks.sh, then sudo apt install ./out/sb4edge-tweaks*_${rv}_*.deb"
+			bad "$PKG $iv is installed, the repo has changes up to $rv: ./build-tweaks.sh, then sudo apt install ./out/sb4edge-tweaks_${rv}_arm64.deb"
 		else
 			say "  ok     $PKG $iv installed (repo last changed: $rv)"
 		fi ;;
 	*)	bad "$PKG is not installed (state: ${inst:-none})" ;;
 	esac
 done
+# Merged into sb4edge-tweaks (2026-12-06); apt removes it when the new sb4edge-tweaks is installed.
+if dpkg-query -W -f='${db:Status-Abbrev}' sb4edge-tweaks-standard 2>/dev/null | grep -q '^ii'; then
+	bad "sb4edge-tweaks-standard is still installed: it is part of sb4edge-tweaks now (install the new sb4edge-tweaks)"
+fi
+# shellcheck disable=SC2086
 git diff --quiet HEAD -- $SRCS || info "the package sources have uncommitted changes"
 
 if [ -n "$ok_pkgs" ]; then

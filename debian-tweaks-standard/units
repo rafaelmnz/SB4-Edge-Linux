@@ -1,2 +1,0 @@
-# Units enabled when the package is first installed (a unit you disable stays disabled). <system|user> <unit>
-system sb4edge-fingerprint-import.service

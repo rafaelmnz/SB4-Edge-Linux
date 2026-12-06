@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds out/sb4edge-update.sh: a single script that brings an installed SB4-Edge-Linux release up to date with the
 # fixes made since that release, without reinstalling. The fixed files are embedded (gzip + base64) with their
-# SHA-256, so the script needs no network access (except to install missing packages for the Windows drive item). Build first: ./build.sh ssc usbc libfprint, then ./build-tweaks.sh
+# SHA-256, so the script needs no network access (except to install missing packages, such as dkms for the drivers).
+# Build first: ./build.sh usbc ssc fastrpc libfprint resources, then ./build-tweaks.sh
 #   tools/make-update-script.sh
 set -eu
 cd "$(dirname "$0")/.."
@@ -11,13 +12,9 @@ LFP=$(ls out/libfprint/libfprint-2-2_*_arm64.deb)
 GIR=$(ls out/libfprint/gir1.2-fprint-2.0_*_arm64.deb)
 RES=$(ls out/resources/resources_*_arm64.deb)
 TW=$(ls out/sb4edge-tweaks_*_arm64.deb 2>/dev/null | tail -1)
-TWS=$(ls out/sb4edge-tweaks-standard_*_all.deb 2>/dev/null | tail -1)
-[ -n "$TW" ] && [ -n "$TWS" ] || { echo "out/sb4edge-tweaks*.deb missing: run ./build-tweaks.sh"; exit 1; }
-# Kernel modules are installed only next to the kernel package they were built for: KREL/KVER is the kernel this
-# script can install (from its .debs placed next to it); OKREL/OKVER is the kernel of release v2026.11.16, whose
-# module builds are kept in out/modules-$OKREL/ (from that release's update script).
-OKREL=7.4.0-rc3-sb4edge OKVER=7.4rc3-2
-OMOD=out/modules-$OKREL
+[ -n "$TW" ] || { echo "out/sb4edge-tweaks_*.deb missing: run ./build-tweaks.sh"; exit 1; }
+# KREL/KVER: the kernel this script can install (from its .debs placed next to it). The out-of-tree drivers come
+# with sb4edge-tweaks as DKMS sources and are built for every -sb4edge kernel with headers.
 KDEB=$(ls out/linux-image-*-sb4edge_*_arm64.deb)
 KREL=$(basename "$KDEB" | sed 's/^linux-image-\(.*\)_\(.*\)_arm64\.deb$/\1/')
 KVER=$(basename "$KDEB" | sed 's/^linux-image-\(.*\)_\(.*\)_arm64\.deb$/\2/')
@@ -144,33 +141,27 @@ cat <<EOF
 #     (e.g. a remote desktop client) has focus, the dock and the top bar don't slide in at the screen edges. The
 #     extra top bars of other monitors now stay hidden over a fullscreen window too, like the main one.
 # 41. Book 4 Edge Tweaks lost the "-xr" ending of its internal name; your settings and its place in your extension
-#     list move by themselves at the next login. Its RustDesk window helper is gone: it served one personal setup.
+#     list move by themselves at the next login. Its remote-desktop window helper is gone: it served one setup.
 # 2026-12-05:
 # 42. Closing the lid and unplugging HDMI while the screens were blanked could freeze the desktop: GNOME lit the
 #     built-in panel again with the lid shut, that failed, and the laptop neither slept nor reacted to the power key.
 #     sb4edge-hdmi-sleep-guard now spots that failure in the kernel log and suspends the laptop itself.
+# 2026-12-06:
+# 43. One package for everything: sb4edge-tweaks now also holds the fingerprint and camera files (it replaces
+#     sb4edge-tweaks-standard, which apt removes), the light sensor service (iio-sensor-proxy, libssc), the Fluence
+#     helper (adsprpcd and the ADSP files), the rEFInd boot menu and the GNOME patches, all placed by hand until now.
+#     The battery, keyboard, USB-C, NPU and UFS drivers come as DKMS sources (sb4edge-drivers) and are built for
+#     every SB4-Edge kernel whose headers are installed, including kernels installed later; this needs dkms (with
+#     gcc and make), which apt installs from the internet. The fingerprint services stay off where the fingerprint
+#     library is not installed. Takes effect at the next boot.
 set -eu
 KREL=$KREL
 KVER=$KVER
-OKREL=$OKREL
-OKVER=$OKVER
 EOF
-emb IIO out/ssc/root/usr/libexec/iio-sensor-proxy
 emb TWEAKS "$TW"
-emb TWEAKSSTD "$TWS"
 emb LFP "$LFP"
 emb GIR "$GIR"
 emb RES "$RES"
-emb NPU out/sb4_cdsp_stats.ko
-emb NPU3 "$OMOD/sb4_cdsp_stats.ko"
-emb IRIS3 "$OMOD/qcom-iris.ko"
-emb ATH3 "$OMOD/ath12k.ko"
-emb SGBAT out/samsung_galaxybook_battery.ko
-emb SGBAT3 "$OMOD/samsung_galaxybook_battery.ko"
-emb SGKBD out/samsung_galaxybook_kbd.ko
-emb GB4E out/gb4e_typec.ko
-emb ICCH out/icc_hold.ko
-emb LIDP patches/gnome-control-center/sb4edge-lid-close.patch
 cat <<'EOF'
 
 [ "$(id -u)" = 0 ] || { echo "run it with sudo: sudo sh $0"; exit 1; }
@@ -186,26 +177,13 @@ extract() { # extract VAR file: writes the embedded file, checks its SHA-256
 	[ "$(sha256sum "$2" | cut -d' ' -f1)" = "$sha" ] || { rm -f "$2"; echo "embedded file damaged: $1"; exit 1; }
 }
 
-put() { # put VAR target mode
-	eval "sha=\$${1}_SHA"
-	if [ -f "$2" ] && [ "$(sha256sum "$2" | cut -d' ' -f1)" = "$sha" ]; then
-		echo "up to date: $2"; return 1
-	fi
-	mkdir -p "$(dirname "$2")"
-	tmp=$(mktemp "$2.XXXXXX")
-	extract "$1" "$tmp"
-	backup "$2"
-	chmod "$3" "$tmp"; mv -f "$tmp" "$2"
-	echo "updated: $2"; changed=1
-	return 0
-}
+restart_iio=0
 
-restart_iio=0 reload=0
-put IIO /usr/lib/sb4edge/ssc/iio-sensor-proxy 755 && restart_iio=1
-
-# System tweaks: everything in the project's package/ tree as one package, sb4edge-tweaks. It replaces the files
-# earlier versions of this script installed one by one; its install script removes those old copies (changed ones
-# go to /var/lib/sb4edge/legacy/). Settings you changed in /etc are kept (--force-confold).
+# System tweaks: everything in the project's package/ tree as one package, sb4edge-tweaks, with the drivers (DKMS),
+# the light sensor service, the Fluence helper, rEFInd and the GNOME patches. It replaces the files earlier versions
+# of this script installed one by one, and the second package sb4edge-tweaks-standard; its install script removes
+# those old copies (changed ones go to /var/lib/sb4edge/legacy/). Settings you changed in /etc are kept
+# (--force-confold).
 # The package brings the host-only initramfs: keep the generic one as <initrd>.full for the GRUB rescue entry first.
 if [ ! -f /etc/dracut.conf.d/sb4edge-hostonly.conf ] && [ -d /sys/firmware/devicetree/base ]; then
 	for i in /boot/initrd.img-*; do
@@ -222,14 +200,14 @@ initrd_in() { sums /etc/dracut.conf.d/sb4edge-* /etc/modprobe.d/sb4edge-* /usr/l
 	/etc/modules-load.d/sb4edge.conf /usr/lib/modules-load.d/sb4edge.conf /etc/plymouth/plymouthd.conf; }
 grub_in() { sums /etc/default/grub.d/*sb4edge* /etc/grub.d/42_sb4edge_rescue; }
 i0=$(initrd_in) g0=$(grub_in)
-T=$(mktemp -d); extract TWEAKS "$T/sb4edge-tweaks.deb"; extract TWEAKSSTD "$T/sb4edge-tweaks-standard.deb"
+T=$(mktemp -d); extract TWEAKS "$T/sb4edge-tweaks.deb"
 new=$(dpkg-deb -f "$T/sb4edge-tweaks.deb" Version)
-# The fingerprint and camera part needs the rebuilt libfprint, which only the extended install has.
+iio0=$(sums /usr/lib/sb4edge/ssc/iio-sensor-proxy) pat0=$(sums /usr/share/sb4edge/patches/*/*.patch)
 debs="$T/sb4edge-tweaks.deb"
 if dpkg-query -W -f='${Version}' libfprint-2-2 2>/dev/null | grep -q sb4edge; then
-	# with the rebuilt Fprint bindings it needs (sb4edge-fingerprint-import), not Ubuntu's
+	# The fingerprint import needs the rebuilt Fprint bindings (extended install), not Ubuntu's.
 	extract GIR "$T/gir1.2-fprint-2.0.deb"
-	debs="$debs $T/gir1.2-fprint-2.0.deb $T/sb4edge-tweaks-standard.deb"
+	debs="$debs $T/gir1.2-fprint-2.0.deb"
 fi
 cur=$(dpkg-query -W -f='${db:Status-Abbrev} ${Version}' sb4edge-tweaks 2>/dev/null | awk '$1 == "ii" {print $2}' || true)
 if [ "$cur" = "$new" ]; then
@@ -241,9 +219,15 @@ else
 	elif dpkg -i --force-confold $debs; then
 		echo "installed: sb4edge-tweaks $new (without its suggested extras: connect to the internet and run this again)"
 	else
-		echo "sb4edge-tweaks could not be installed: connect to the internet, then run: sudo apt-get -f install"
+		echo "sb4edge-tweaks could not be installed (it needs dkms from the internet): connect, then run: sudo apt-get -f install"
 	fi
 	changed=1
+	[ "$(sums /usr/lib/sb4edge/ssc/iio-sensor-proxy)" = "$iio0" ] || restart_iio=1
+	# New GNOME patches (lid-close setting, ...): GNOME Settings is rebuilt with them in the background.
+	if [ "$(sums /usr/share/sb4edge/patches/*/*.patch)" != "$pat0" ] && [ -x /usr/lib/sb4edge/sb4edge-gnome-rebuild ]; then
+		systemctl start --no-block sb4edge-gnome-rebuild@gnome-control-center.service 2>/dev/null &&
+			echo "  GNOME Settings is being rebuilt with the new patches (a few minutes; reopen Settings afterwards)"
+	fi
 	if command -v nmcli >/dev/null; then
 		nmcli general reload conf 2>/dev/null || true
 		for d in $(ls /sys/class/net 2>/dev/null); do [ -d /sys/class/net/$d/wireless ] && iw dev "$d" set power_save off 2>/dev/null || true; done
@@ -281,26 +265,28 @@ case $cur in
 *) echo "skipped: libfprint-2-2 is not the SB4-Edge build (${cur:-not installed})" ;;
 esac
 
-# Kernel from the release's .debs next to this script (with its out-of-tree drivers in place first, so the
-# initramfs built by the package has them).
+# Kernel from the release's .debs next to this script, with its headers: the drivers (sb4edge-drivers, DKMS) are
+# built against them, then the initramfs is made again so it has them.
 kv=$(dpkg-query -W -f='${Version}' "linux-image-$KREL" 2>/dev/null || true)
-okv=$(dpkg-query -W -f='${Version}' "linux-image-$OKREL" 2>/dev/null || true)
 here=$(cd "$(dirname "$0")" && pwd)
 KI="$here/linux-image-${KREL}_${KVER}_arm64.deb" KH="$here/linux-headers-${KREL}_${KVER}_arm64.deb"
 if [ "$kv" = "$KVER" ]; then
 	echo "up to date: kernel $KREL $KVER"
+elif [ -f "$KI" ] && [ -f "$KH" ] && command -v dkms >/dev/null; then
+	DEBIAN_FRONTEND=noninteractive dpkg -i "$KH" "$KI" >/dev/null
+	apt-mark hold "linux-image-$KREL" "linux-headers-$KREL" >/dev/null
+	if dkms autoinstall -k "$KREL" >/dev/null 2>&1 && modinfo -k "$KREL" -n samsung_galaxybook_battery 2>/dev/null | grep -q /updates/; then
+		depmod -a "$KREL"
+		if command -v dracut >/dev/null; then dracut --force --kver "$KREL" >/dev/null 2>&1; else update-initramfs -u -k "$KREL" >/dev/null 2>&1; fi
+		echo "installed: kernel $KREL $KVER with its drivers (used from the next boot; older kernels stay under Advanced options)"
+	else
+		echo "installed: kernel $KREL $KVER, but its drivers did not build: run sudo dkms autoinstall -k $KREL before restarting"
+	fi
+	changed=1
 elif [ -f "$KI" ]; then
-	for m in SGBAT:samsung_galaxybook_battery SGKBD:samsung_galaxybook_kbd GB4E:gb4e_typec NPU:sb4_cdsp_stats ICCH:icc_hold; do
-		mkdir -p "/usr/lib/modules/$KREL/updates"; extract "${m%%:*}" "/usr/lib/modules/$KREL/updates/${m#*:}.ko"
-	done
-	h=; [ -f "$KH" ] && h=$KH
-	DEBIAN_FRONTEND=noninteractive dpkg -i "$KI" $h >/dev/null
-	apt-mark hold "linux-image-$KREL" >/dev/null; [ -z "$h" ] || apt-mark hold "linux-headers-$KREL" >/dev/null
-	depmod -a "$KREL"
-	kv=$KVER
-	echo "installed: kernel $KREL $KVER (used from the next boot; older kernels stay under Advanced options)"; changed=1
+	echo "skipped: kernel $KREL (needs linux-headers-${KREL}_${KVER}_arm64.deb next to this script, and dkms)"
 else
-	echo "skipped: kernel $KREL (put linux-image-${KREL}_${KVER}_arm64.deb from the release next to this script)"
+	echo "skipped: kernel $KREL (put linux-image-${KREL}_${KVER}_arm64.deb and linux-headers-${KREL}_${KVER}_arm64.deb from the release next to this script)"
 fi
 
 # Video/graphics stack (FFmpeg, GStreamer, Mesa, qcom-va-driver from upstream git) from the release's
@@ -328,44 +314,6 @@ else
 		echo "video/graphics stack could not be installed (it may need packages from the internet): connect, run this again"
 	fi
 	rm -rf "$T"
-fi
-
-# kmod VAR file krel kver: a module into that kernel's updates/ when that kernel package (exact build) is installed.
-kmod() {
-	v=$(dpkg-query -W -f='${Version}' "linux-image-$3" 2>/dev/null || true)
-	[ "$v" = "$4" ] || return 1
-	put "$1" "/usr/lib/modules/$3/updates/$2" 644 && depmod -a "$3"
-	return 0
-}
-
-# NPU load module (only next to the kernel package it was built for).
-if [ "$kv" != "$KVER" ] && [ "$okv" != "$OKVER" ]; then
-	echo "skipped: NPU load module (no matching SB4-Edge kernel installed)"
-else
-	kmod NPU sb4_cdsp_stats.ko "$KREL" "$KVER" || true
-	# An earlier test package (sb4-cdsp-stats) owns the 7.4-rc3 copy where it is installed.
-	if dpkg-query -W -f='${Status}' sb4-cdsp-stats 2>/dev/null | grep -q 'ok installed'; then
-		echo "kept: NPU load module for $OKREL (installed by the sb4-cdsp-stats package)"
-	else
-		kmod NPU3 sb4_cdsp_stats.ko "$OKREL" "$OKVER" || true
-	fi
-	C=/etc/modules-load.d/sb4edge.conf
-	if ! grep -qx 'sb4_cdsp_stats' "$C" 2>/dev/null; then
-		backup "$C"; mkdir -p "$(dirname "$C")"
-		printf '%s\n' '# Firmware load counter for the Resources NPU graph' 'sb4_cdsp_stats' >> "$C"
-		echo "updated: $C (load the NPU module at boot)"; changed=1
-	fi
-	if { [ "$(uname -r)" = "$KREL" ] || [ "$(uname -r)" = "$OKREL" ]; } && [ ! -d /sys/module/sb4_cdsp_stats ]; then
-		modprobe sb4_cdsp_stats && echo "NPU load module loaded"
-	fi
-fi
-
-# Video decoder module with the Iris fixes for the 7.4-rc3 kernel (7.4-rc4 has them built in); from the next boot.
-if [ "$okv" != "$OKVER" ]; then
-	echo "skipped: video decoder module (only for linux-image-$OKREL $OKVER; installed: ${okv:-none})"
-elif put IRIS3 "/usr/lib/modules/$OKREL/updates/qcom-iris.ko" 644; then
-	depmod -a "$OKREL"
-	echo "  the video decoder fix takes effect at the next boot"
 fi
 
 # Resources (system monitor) with the Snapdragon CPU, GPU and NPU pages; held like the other SB4-Edge packages.
@@ -428,46 +376,6 @@ PY
 	rm -rf "$T"
 fi
 
-# Wi-Fi driver with the firmware statistics fixes for the 7.4-rc3 kernel (7.4-rc4 has them built in).
-if [ "$okv" != "$OKVER" ]; then
-	echo "skipped: Wi-Fi driver fix (only for linux-image-$OKREL $OKVER; installed: ${okv:-none})"
-elif put ATH3 "/usr/lib/modules/$OKREL/updates/ath12k.ko" 644; then
-	depmod -a "$OKREL"; plyc=1
-	echo "  the Wi-Fi fix takes effect at the next boot"
-fi
-
-# Battery driver with consistent EC reads (same kernel check; reloading it would drop the keyboard backlight driver
-# too, so it takes effect at the next boot).
-if [ "$kv" != "$KVER" ] && [ "$okv" != "$OKVER" ]; then
-	echo "skipped: battery driver fix (no matching SB4-Edge kernel installed)"
-else
-	for rel in "$KREL" "$OKREL"; do
-		if [ "$rel" = "$KREL" ]; then
-			[ "$kv" = "$KVER" ] || continue
-			payload=SGBAT
-		else
-			[ "$okv" = "$OKVER" ] || continue
-			payload=SGBAT3
-		fi
-		module=/usr/lib/modules/$rel/updates/samsung_galaxybook_battery.ko
-		put "$payload" "$module" 644 || true
-		# The EC driver is loaded from the initramfs. Also catch a retry after an interrupted rebuild.
-		if [ "$module" -nt "/boot/initrd.img-$rel" ]; then
-			depmod -a "$rel"
-			update-initramfs -u -k "$rel"
-			echo "  battery driver updated for $rel (next boot)"
-		fi
-	done
-fi
-
-# Lid-close setting in GNOME Settings: the patch goes with the others; the rebuild helper notices the new patch set.
-if put LIDP /usr/share/sb4edge/patches/gnome-control-center/sb4edge-lid-close.patch 644; then
-	if [ -x /usr/lib/sb4edge/sb4edge-gnome-rebuild ]; then
-		systemctl start --no-block sb4edge-gnome-rebuild@gnome-control-center.service 2>/dev/null &&
-			echo "  GNOME Settings is being rebuilt with the lid setting (a few minutes; reopen Settings afterwards)"
-	fi
-fi
-
 # GNOME extensions: installed by sb4edge-tweaks (a copy in ~/.local/share/gnome-shell/extensions still takes
 # precedence). Replaced by sb4edge-tweaks@sb4edge (2026-11-22): removed where this script installed them.
 for uuid in no-screenshot-box-xr@sb4edge tesseract-ocr-xr@sb4edge sb4edge-overview-close@sb4edge rustdesk-window@sb4edge; do
@@ -493,13 +401,7 @@ if grep -qsE '^install snd(-pcm|-mixer|-seq|-rawmidi)? /sbin/modprobe --ignore-i
 	if command -v update-initramfs >/dev/null; then update-initramfs -u >/dev/null 2>&1 && echo "  initramfs rebuilt (next boot)"; fi
 fi
 
-# Initramfs for modules placed above that load from it (Wi-Fi driver).
-if [ "${plyc:-0}" = 1 ] && command -v update-initramfs >/dev/null; then
-	update-initramfs -u >/dev/null 2>&1 && echo "  initramfs rebuilt (next boot)"
-fi
-
 if command -v systemctl >/dev/null; then
-	[ $reload = 0 ] && [ $restart_iio = 0 ] || systemctl daemon-reload 2>/dev/null || true
 	if [ $restart_iio = 1 ] && { systemctl is-enabled --quiet iio-sensor-proxy 2>/dev/null || systemctl is-active --quiet iio-sensor-proxy; }; then
 		systemctl restart iio-sensor-proxy && echo "sensor service restarted: $(systemctl is-active iio-sensor-proxy)"
 		echo "log out and back in once so GNOME picks up the light sensor again (automatic brightness)"

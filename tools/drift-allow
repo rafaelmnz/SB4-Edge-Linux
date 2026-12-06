@@ -12,17 +12,11 @@
 /usr/lib/sb4edge/gdm-overlay/*	written by sb4edge-gdm-fp-overlay from the installed gnome-shell
 /etc/tmpfiles.d/sb4edge-windows-media.conf	written by the package's postinst from /etc/default/sb4edge-windows-mount
 /usr/share/gnome-shell/extensions/*/schemas/gschemas.compiled	compiled by the package's postinst
+/var/lib/dkms/sb4edge-drivers/*	DKMS build state of the drivers the package ships (sb4edge-drivers)
 
 # Built or third-party files installed by remaster.sh / the updater, not in the package yet
-/usr/lib/sb4edge/ssc/*	libssc + iio-sensor-proxy build (build-ssc.sh)
-/usr/lib/sb4edge/fluence/adsprpcd	fastrpc build (build-fastrpc.sh)
-/usr/lib/sb4edge/fluence/lib/*	fastrpc libraries
-/usr/lib/sb4edge/fluence/adsp/*	Windows-derived ADSP files (windows-files/adsp)
-/usr/lib/sb4edge/refind/refind_aa64.efi	rEFInd binary (refind/*.deb)
-/usr/lib/sb4edge/refind/themes/*	rEFInd theme (refind/theme)
 /usr/lib/firmware/edid/sb4edge-edid.bin	panel EDID (display/)
 /usr/lib/firmware/sb4edge/*	device-tree overlays (dtbo/)
-/usr/share/sb4edge/patches/*	GNOME patches for sb4edge-gnome-rebuild (patches/)
 
 # This machine only: kept in the private system-tweaks repo
 /etc/default/sb4edge-kbd-ambient	local keyboard-backlight thresholds

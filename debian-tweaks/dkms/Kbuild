@@ -1,0 +1,3 @@
+# Samsung Galaxy Book4 Edge out-of-tree drivers (sb4edge-drivers DKMS module set), one kbuild tree so modpost
+# resolves samsung_galaxybook_kbd's use of sgb_ec_excmd() from samsung_galaxybook_battery.
+obj-m += samsung-galaxybook-battery/ samsung-galaxybook-kbd/ gb4e-typec/ sb4-cdsp-stats/ icc-hold/

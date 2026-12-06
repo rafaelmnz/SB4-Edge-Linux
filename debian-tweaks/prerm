@@ -2,14 +2,23 @@
 # sb4edge-tweaks prerm: stop our services before removal. Not the sensors or Fluence services (stopping the ADSP
 # side can reset the laptop): they stop at the next shutdown.
 set -e
+# Drivers: this version's DKMS module set goes with it (on upgrade the new version's postinst builds its own).
+case "$1" in remove|upgrade|deconfigure)
+	if command -v dkms >/dev/null && [ -n "$(dkms status -m sb4edge-drivers -v @VERSION@ 2>/dev/null)" ]; then
+		dkms remove -m sb4edge-drivers -v @VERSION@ --all >/dev/null 2>&1 || echo "sb4edge-tweaks: dkms remove sb4edge-drivers/@VERSION@ failed"
+	fi ;;
+esac
 if [ "$1" = remove ]; then
 	# Compiled by postinst: remove so dpkg can remove the extension folders.
 	for u in @EXTENSIONS@; do rm -f "/usr/share/gnome-shell/extensions/$u/schemas/gschemas.compiled"; done
+	# PAM: the fingerprint import's session line (pam-configs/sb4edge-fingerprint).
+	command -v pam-auth-update >/dev/null && pam-auth-update --package --remove sb4edge-fingerprint || true
 fi
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
 	for u in $(grep -v '^#' /usr/share/sb4edge/tweaks/units | awk '$1 == "system" {print $2}'); do
 		case $u in sb4edge-sensors.service|sb4edge-fluence.service) continue ;; esac
 		deb-systemd-invoke stop "$u" >/dev/null 2>&1 || true
 	done
+	deb-systemd-invoke stop sb4edge-fp-identify.service >/dev/null 2>&1 || true
 fi
 exit 0

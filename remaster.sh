@@ -134,13 +134,14 @@ debs=(); for d in /tmp/gnome/*.deb; do p=$(dpkg-deb -f "$d" Package)
 dpkg -i "${debs[@]}"; rm -rf /tmp/gnome
 dpkg-query -W -f="\${Version}" gnome-control-center | grep -q sb4edge
 dpkg-query -W -f="\${Version}" gnome-settings-daemon | grep -q sb4edge'
-for d in gnome-control-center gnome-settings-daemon; do
-    install -Dm644 -t "$B/usr/share/sb4edge/patches/$d" /work/patches/$d/*.patch
-done
+# Their patches (for sb4edge-gnome-rebuild after Ubuntu updates) come with sb4edge-tweaks.
 
 log "system tweaks: sb4edge-tweaks package (build-tweaks.sh)"
-# Every installed file from package/ plus the GNOME extensions, as one package (dpkg -L lists them, apt updates
-# them). Its postinst enables the units, sets plymouth's UseSimpledrm=0 and compiles the extension settings.
+# Every installed file from package/ plus the GNOME extensions, the fingerprint and camera files, the Fluence and
+# light sensor helpers (fastrpc, libssc, iio-sensor-proxy), rEFInd and the out-of-tree drivers as the DKMS module set
+# sb4edge-drivers, as one package (dpkg -L lists them, apt updates them). Its postinst enables the units, sets
+# plymouth's UseSimpledrm=0, compiles the extension settings and builds the drivers for $KVER (headers installed
+# above; dkms brings gcc and make).
 # Installed after the patched GNOME debs, so its apt hooks see them. The kernel hooks and hwids placed by hand
 # above (needed by the kernel install) are the same files: the package takes them over.
 set -- /work/out/sb4edge-tweaks_*_arm64.deb
@@ -157,6 +158,11 @@ apt-get \$APT update
 apt-get \$APT install -y --no-install-recommends -o Dpkg::Options::=--force-confnew /tmp/tw/sb4edge-tweaks_*_arm64.deb
 apt-get clean; rm -rf /tmp/net-sources /tmp/tw
 dpkg-query -W -f='\${Status}' sb4edge-tweaks | grep -q 'ok installed'
+for m in samsung_galaxybook_battery samsung_galaxybook_kbd gb4e_typec sb4_cdsp_stats icc_hold; do
+	modinfo -k $KVER -n \$m | grep -q /updates/ || { echo \"driver \$m not built by DKMS for $KVER\"; exit 1; }
+done
+# DKMS made a signing key for this build: each installed system makes its own at its next DKMS build.
+rm -f /var/lib/dkms/mok.key /var/lib/dkms/mok.pub /var/lib/shim-signed/mok/MOK.priv /var/lib/shim-signed/mok/MOK.der
 "
 umount "$B/run"
 rm -rf "$B/var/lib/apt/lists"; mv /iso/apt-lists.orig "$B/var/lib/apt/lists"
@@ -179,18 +185,15 @@ ln -sf /dev/null "$B/etc/systemd/system/pd-mapper.service"
 mkdir -p "$B/etc/systemd/system/bluetooth.target.wants"
 # Keyboard: udev classifies it as a tablet pad (it also reports BTN_0/BTN_1 + ABS_VOLUME).
 
-# Battery: EC driver (Saddytech, GPL; reads the EC mailbox on the keyboard's I2C bus), built and signed
-# against this kernel; its DT node comes with the kernel deb (patch 0002). qcom_battmgr is blacklisted (it never
-# answers here). The DTB is the deb's: an out/ override would shadow later DT patches (it hid 0008 once).
-install -Dm644 /work/out/samsung_galaxybook_battery.ko "$B/usr/lib/modules/$KVER/updates/samsung_galaxybook_battery.ko"
-# Keyboard backlight (extra/samsung-galaxybook-kbd; DT node kbd-backlight@62 on &i2c5, patch 0007).
-install -Dm644 /work/out/samsung_galaxybook_kbd.ko "$B/usr/lib/modules/$KVER/updates/samsung_galaxybook_kbd.ko"
-# USB-C SuperSpeed (patches/sb4edge-local/0008): PS8830 retimers in the DT, gb4e_typec lets the usbc helper set
-# orientation/mode. Hubs kept awake (usbcore is built in): udev rule + cmdline for the installed system.
-install -Dm644 /work/out/gb4e_typec.ko "$B/usr/lib/modules/$KVER/updates/gb4e_typec.ko"
-install -Dm644 /work/out/sb4_cdsp_stats.ko "$B/usr/lib/modules/$KVER/updates/sb4_cdsp_stats.ko"
-# UFS disk hold across suspend (extra/icc-hold, loaded with options from package/usr/lib/modprobe.d/sb4edge-ufs-hold.conf).
-install -Dm644 /work/out/icc_hold.ko "$B/usr/lib/modules/$KVER/updates/icc_hold.ko"
+# Out-of-tree drivers (extra/), built by DKMS from sb4edge-tweaks above (updates/dkms/):
+# - battery: EC driver (Saddytech, GPL; reads the EC mailbox on the keyboard's I2C bus); its DT node comes with the
+#   kernel deb (patch 0002). qcom_battmgr is blacklisted (it never answers here). The DTB is the deb's: an out/
+#   override would shadow later DT patches (it hid 0008 once).
+# - keyboard backlight (extra/samsung-galaxybook-kbd; DT node kbd-backlight@62 on &i2c5, patch 0007).
+# - USB-C SuperSpeed (patches/sb4edge-local/0008): PS8830 retimers in the DT, gb4e_typec lets the usbc helper set
+#   orientation/mode. Hubs kept awake (usbcore is built in): udev rule + cmdline for the installed system.
+# - NPU load counter (sb4_cdsp_stats) and UFS disk hold across suspend (icc_hold, options from
+#   package/usr/lib/modprobe.d/sb4edge-ufs-hold.conf).
 # Sleep: s2idle (deep returns at once on X1E), and no suspend while an HDMI/USB-C monitor is
 # connected (the msm DP bridge does not come back after s2idle and GNOME freezes). The newest -sb4edge kernel stays
 # GRUB's default even when the archive brings a newer Ubuntu kernel.
@@ -274,13 +277,9 @@ done
 # Qualcomm Fluence NN noise suppression on the ADSP with Samsung's calibration (kernel patch 0013); the DSP fetches the
 # Fluence modules from the Windows ADSP package through adsprpcd (quic/fastrpc) in sb4edge-fluence.service.
 grep -aq MultiMedia8 /work/package/usr/lib/firmware/updates/qcom/x1e80100/X1E80100-GalaxyBook4Edge-tplg.bin || { echo "topology lacks MultiMedia8 (Fluence)"; exit 1; }
-FD="$B/usr/lib/sb4edge/fluence"; FB=/work/fluence/fastrpc-build/usr/local
-WADSP=/work/windows-files/adsp   # from the Windows driver qcsubsys_ext_adsp8380 (ADSP folder)
-[ -f "$WADSP/fluence_nn_module_fvxiii.so.1" ] || { echo "Windows ADSP package (Fluence modules) missing"; exit 1; }
-install -Dm755 "$FB/sbin/adsprpcd" "$FD/adsprpcd"
-mkdir -p "$FD/lib" "$FD/adsp"
-cp -a "$FB"/lib/libadsprpc.so* "$FB"/lib/libadsp_default_listener.so* "$FD/lib/"
-cp -a "$WADSP"/. "$FD/adsp/"
+# adsprpcd, libadsprpc and the Windows ADSP files (windows-files/adsp, from the Windows driver qcsubsys_ext_adsp8380)
+# come with sb4edge-tweaks in /usr/lib/sb4edge/fluence.
+[ -f "$B/usr/lib/sb4edge/fluence/adsp/fluence_nn_module_fvxiii.so.1" ] || { echo "Fluence modules missing (sb4edge-tweaks)"; exit 1; }
 # The PipeWire source is added after the card is up by a user service (an ALSA node in pipewire.conf.d is opened at
 # daemon start, before the card exists, and its failure kills PipeWire: the desktop portal then hangs every app).
 mkdir -p "$B/etc/systemd/user/pipewire.service.wants"
@@ -294,16 +293,12 @@ QS=/usr/share/qcom/x1e80100/Samsung/galaxy-book4-edge-16
 mkdir -p "$B$QS"; cp -a /work/sensors/qcom-root/sensors /work/sensors/qcom-root/socinfo "$B$QS/"
 chown -R 0:0 "$B$QS"; chmod -R u=rwX,go=rX "$B$QS"
 ln -sf /dev/null "$B/etc/systemd/system/hexagonrpcd.service"   # read-only file service: crashes the sensors domain
-SS=/work/out/ssc/root
-[ -x "$SS/usr/libexec/iio-sensor-proxy" ] || { echo "out/ssc missing (run build-ssc.sh)"; exit 1; }
-install -Dm644 "$SS/usr/lib/aarch64-linux-gnu/libssc.so.2" "$B/usr/lib/sb4edge/ssc/libssc.so.2"
-install -m755 "$SS/usr/libexec/iio-sensor-proxy" "$SS/usr/bin/ssccli" "$B/usr/lib/sb4edge/ssc/"
+[ -x "$B/usr/lib/sb4edge/ssc/iio-sensor-proxy" ] || { echo "iio-sensor-proxy (sb4edge-tweaks) missing"; exit 1; }
 mkdir -p "$B/etc/systemd/user/graphical-session.target.wants"
 # rEFInd boot menu for the installed system (refind/): sb4edge-refind.service copies it to the internal EFI partition
 # and keeps it first in the boot order; GRUB's own menu is hidden and Windows detection is left to rEFInd.
-RD="$B/usr/lib/sb4edge/refind"; rm -rf /iso/rxi; mkdir -p /iso/rxi; dpkg-deb -x /work/refind/refind_*_arm64.deb /iso/rxi
-install -Dm644 /iso/rxi/usr/share/refind/refind/refind_aa64.efi "$RD/refind_aa64.efi"
-mkdir -p "$RD/themes"; cp -r /work/refind/theme/sb4edge "$RD/themes/"
+# The binary and theme come with sb4edge-tweaks (/usr/lib/sb4edge/refind).
+[ -f "$B/usr/lib/sb4edge/refind/refind_aa64.efi" ] || { echo "rEFInd (sb4edge-tweaks) missing"; exit 1; }
 log "wrap kernel with stubble (ukify runs in the build container)"
 I="$B/boot/vmlinuz-$KVER"
 DTB="$B/usr/lib/linux-image-$KVER/qcom/x1e84100-samsung-galaxy-book4-edge-16.dtb"
@@ -394,14 +389,11 @@ grep -q pam_fprintd.so /etc/pam.d/common-auth
 # each delete the other's. sb4edge-fingerprint-import gives a Linux user a finger enrolled in Windows Hello once that
 # user touches the sensor with it (the chip's prints carry no owner). At boot and login it only reports new prints,
 # unless AUTO_IMPORT=yes in /etc/default/sb4edge-fingerprint (touch-free, single-user laptops only).
-# Fingerprint and camera files: sb4edge-tweaks-standard (package-standard/), next to the rebuilt libfprint and
-# libcamera it depends on. Its postinst enables the import service, adds the PAM line and runs sb4edge-gnome-persist.
-# sb4edge-fingerprint-import needs the Fprint GObject bindings: the rebuilt gir1.2-fprint-2.0 (Ubuntu's layer does
-# not have it, so the loop above skips it), held and pinned like the other rebuilt packages. apt with the network
-# brings their other dependencies (gir1.2-gusb-1.0).
-set -- /work/out/sb4edge-tweaks-standard_*_all.deb
-[ $# = 1 ] && [ -f "$1" ] || { echo "out/: expected exactly one sb4edge-tweaks-standard_*_all.deb (./build.sh tweaks)"; exit 1; }
-mkdir -p $M/tmp/tw; cp "$1" /work/out/libfprint/gir1.2-fprint-2.0_*.deb $M/tmp/tw/
+# Fingerprint and camera files come with sb4edge-tweaks (base layer); they are used where the rebuilt libfprint and
+# libcamera are, here. sb4edge-fingerprint-import needs the Fprint GObject bindings: the rebuilt gir1.2-fprint-2.0
+# (Ubuntu's layer does not have it, so the loop above skips it), held and pinned like the other rebuilt packages.
+# apt with the network brings their other dependencies (gir1.2-gusb-1.0).
+mkdir -p $M/tmp/tw; cp /work/out/libfprint/gir1.2-fprint-2.0_*.deb $M/tmp/tw/
 mount -t tmpfs tmpfs "$M/run"
 mkdir -p "$M/run/systemd/resolve"; cp /etc/resolv.conf "$M/run/systemd/resolve/stub-resolv.conf"
 chroot $M /bin/bash -euxc "
@@ -409,12 +401,12 @@ export DEBIAN_FRONTEND=noninteractive FK_MACHINE=none
 mkdir -p /tmp/net-sources; cp /etc/apt/sources.list.d/ubuntu.sources /tmp/net-sources/
 APT='-o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=/tmp/net-sources'
 apt-get \$APT update
-apt-get \$APT install -y --no-install-recommends -o Dpkg::Options::=--force-confnew /tmp/tw/gir1.2-fprint-2.0_*.deb /tmp/tw/sb4edge-tweaks-standard_*_all.deb
+apt-get \$APT install -y --no-install-recommends -o Dpkg::Options::=--force-confnew /tmp/tw/gir1.2-fprint-2.0_*.deb
 apt-mark hold gir1.2-fprint-2.0
 sed -i '1s/\$/ gir1.2-fprint-2.0/' /etc/apt/preferences.d/sb4edge-rebuilt
 apt-get clean; rm -rf /tmp/net-sources /tmp/tw
 dpkg-query -W -f='\${Version}' gir1.2-fprint-2.0 | grep -q sb4edge
-dpkg-query -W -f='\${Status}' sb4edge-tweaks-standard | grep -q 'ok installed'
+dpkg-query -W -f='\${Status}' sb4edge-tweaks | grep -q 'ok installed'
 python3 -c 'import gi; gi.require_version(\"FPrint\", \"2.0\"); from gi.repository import FPrint'
 "
 umount "$M/run"

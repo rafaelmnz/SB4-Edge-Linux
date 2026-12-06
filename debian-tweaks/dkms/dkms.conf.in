@@ -1,0 +1,29 @@
+# Samsung Galaxy Book4 Edge out-of-tree drivers, installed by sb4edge-tweaks into /usr/src/sb4edge-drivers-<version>/
+# (sources from extra/ of SB4-Edge-Linux). Built only for the project's kernels (-sb4edge): their device tree has the
+# nodes these drivers bind to.
+PACKAGE_NAME="sb4edge-drivers"
+PACKAGE_VERSION="@VERSION@"
+MAKE[0]="make -C ${kernel_source_dir} M=${dkms_tree}/${PACKAGE_NAME}/${PACKAGE_VERSION}/build modules"
+BUILD_EXCLUSIVE_KERNEL="-sb4edge$"
+AUTOINSTALL="yes"
+
+# EC battery (reads the EC mailbox on the keyboard's I2C bus)
+BUILT_MODULE_NAME[0]="samsung_galaxybook_battery"
+BUILT_MODULE_LOCATION[0]="samsung-galaxybook-battery/"
+DEST_MODULE_LOCATION[0]="/updates"
+# Keyboard backlight, fan and performance modes (uses the battery driver's EC access)
+BUILT_MODULE_NAME[1]="samsung_galaxybook_kbd"
+BUILT_MODULE_LOCATION[1]="samsung-galaxybook-kbd/"
+DEST_MODULE_LOCATION[1]="/updates"
+# USB-C retimer orientation and mode for the sb4edge-usbc helper
+BUILT_MODULE_NAME[2]="gb4e_typec"
+BUILT_MODULE_LOCATION[2]="gb4e-typec/"
+DEST_MODULE_LOCATION[2]="/updates"
+# Hexagon NPU load counter (read-only) for Resources
+BUILT_MODULE_NAME[3]="sb4_cdsp_stats"
+BUILT_MODULE_LOCATION[3]="sb4-cdsp-stats/"
+DEST_MODULE_LOCATION[3]="/updates"
+# UFS interconnect hold across suspend
+BUILT_MODULE_NAME[4]="icc_hold"
+BUILT_MODULE_LOCATION[4]="icc-hold/"
+DEST_MODULE_LOCATION[4]="/updates"

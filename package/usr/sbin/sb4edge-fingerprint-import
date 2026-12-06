@@ -25,8 +25,15 @@ their own Windows account would unlock this Linux account, sudo included.
 """
 import glob, os, pwd, subprocess, sys, time
 import gi
-gi.require_version('FPrint', '2.0')
-from gi.repository import FPrint, GLib
+try:
+    gi.require_version('FPrint', '2.0')
+    from gi.repository import FPrint, GLib
+except (ImportError, ValueError):
+    # No FPrint bindings (gir1.2-fprint-2.0): the minimal install, or the extended one before the rebuilt libfprint.
+    # At boot and login there is nothing to report; asked by hand, say what is missing.
+    if {'--auto', '--pam'} & set(sys.argv[1:]):
+        sys.exit(0)
+    sys.exit('sb4edge-fingerprint-import needs the FPrint bindings: sudo apt install gir1.2-fprint-2.0 fprintd')
 
 FINGERS = {FPrint.Finger(i).value_nick: FPrint.Finger(i) for i in range(1, 11)}
 AUTO_ORDER = ['right-index', 'left-index', 'right-middle', 'left-middle', 'right-thumb', 'left-thumb',

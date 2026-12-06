@@ -3,6 +3,8 @@ Description=Report (or with AUTO_IMPORT=yes, import) fingerprints enrolled in Wi
 # Before the login screen, so with AUTO_IMPORT=yes a finger enrolled in Windows works at the first login after it.
 Before=display-manager.service
 After=systemd-udev-settle.service dbus.service
+# Only with the FPrint bindings (gir1.2-fprint-2.0; the extended install has the rebuilt one).
+ConditionPathExists=/usr/lib/aarch64-linux-gnu/girepository-1.0/FPrint-2.0.typelib
 
 [Service]
 Type=oneshot

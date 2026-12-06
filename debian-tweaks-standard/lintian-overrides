@@ -1,3 +1,0 @@
-# The rebuilt +sb4edge libcamera and libfprint must not be replaced by Ubuntu's: pinned on purpose.
-sb4edge-tweaks-standard: package-installs-apt-preferences [etc/apt/preferences.d/sb4edge-libcamera]
-sb4edge-tweaks-standard: package-installs-apt-preferences [etc/apt/preferences.d/sb4edge-libfprint]

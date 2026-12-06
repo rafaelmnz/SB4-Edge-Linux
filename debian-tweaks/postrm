@@ -1,7 +1,7 @@
 #!/bin/sh
 # sb4edge-tweaks postrm
 set -e
-UNITS="sb4edge-backlight sb4edge-bt-addr sb4edge-fan sb4edge-fluence sb4edge-fnkeys
+UNITS="sb4edge-backlight sb4edge-bt-addr sb4edge-fan sb4edge-fingerprint-import sb4edge-fluence sb4edge-fnkeys
        sb4edge-gnome-persist sb4edge-hdmi-sleep-guard sb4edge-refind sb4edge-sensors sb4edge-usbc sb4edge-wifi-band
        sb4edge-windows-mount sb4edge-windows-unlock"
 USER_UNITS="sb4edge-camera-wireplumber sb4edge-fluence-source sb4edge-kbd-ambient sb4edge-xwayland-scale"
@@ -22,5 +22,8 @@ if [ "$1" = remove ] || [ "$1" = purge ]; then
 	if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
 	udevadm control --reload-rules 2>/dev/null || true
 	glib-compile-schemas /usr/share/glib-2.0/schemas 2>/dev/null || true
+	# Written by sb4edge-gdm-fp-overlay from the installed gnome-shell.
+	rm -f /usr/lib/sb4edge/gdm-overlay/loginDialog.js
+	rmdir /usr/lib/sb4edge/gdm-overlay 2>/dev/null || true
 fi
 exit 0

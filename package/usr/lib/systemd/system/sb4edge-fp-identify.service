@@ -1,6 +1,8 @@
 [Unit]
 Description=sb4edge fingerprint login from the GDM user chooser
 After=dbus.service
+# Only with the FPrint bindings (gir1.2-fprint-2.0; the extended install has the rebuilt one).
+ConditionPathExists=/usr/lib/aarch64-linux-gnu/girepository-1.0/FPrint-2.0.typelib
 
 [Service]
 Type=dbus
