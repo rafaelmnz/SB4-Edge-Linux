@@ -35,3 +35,5 @@ display/g9/*.edid
 display/g9/*.txt
 # rEFInd package used by remaster.sh
 !refind/refind_*_arm64.deb
+# Scratch work (CLAUDE.md section 4): new files here stay local; the reviewed one-off scripts already in git stay tracked.
+dev/scratch/
