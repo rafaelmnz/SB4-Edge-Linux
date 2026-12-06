@@ -79,6 +79,11 @@ rEFInd theme and EFI binaries (`refind/`), and the GNOME extension zips (unpacke
    (`package-standard/`), installed in the image's standard layer next to the rebuilt libfprint/libcamera; the
    GNOME extensions are now in `sb4edge-tweaks`; `remaster.sh` installs both packages (`./build.sh tweaks` builds
    them in the container) instead of copying files.
+   Follow-up (2026-12-06): one package again. `sb4edge-tweaks` holds the fingerprint and camera files (inert without
+   the rebuilt libfprint; it Provides/Conflicts/Replaces `sb4edge-tweaks-standard`, which apt removes), the drivers of
+   `extra/` as the DKMS module set `sb4edge-drivers` (instead of signed `.ko` files copied into `updates/`), and the
+   build outputs remaster.sh and the updater used to place by hand: libssc + iio-sensor-proxy, fastrpc with the
+   Windows ADSP files, rEFInd and the GNOME patches. `tools/drift-allow` lost those entries.
 4. **Switch over** (done 2026-12-01 on the reference laptop): installed `sb4edge-tweaks` 0.20261201.1948. All 24
    old hand-installed copies are gone (23 removed, the old USB-C build moved aside, then deleted); unit states are as
    before (Windows mount/unlock stayed off); no failed units; 117 of 122 files identical to `package/`. The other

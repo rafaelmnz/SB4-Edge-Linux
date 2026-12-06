@@ -1340,3 +1340,49 @@ or accounts.
 - `tools/drift-check.sh` reported the Mesa build's `libgallium-...+sb4edge1.so` as owned by no package: it parsed
   `dpkg-query -S` output by the first colon, so lines of multi-arch packages (`mesa-libgallium:arm64: /path`) never
   matched. Now everything up to the `: /` before the path is stripped. No real drift; "No drift." again.
+
+## 2026-12-06 One package: sb4edge-tweaks with the drivers as DKMS and every build output
+
+- Audit of the reference laptop first (read-only): no drift, no failed units, but four groups of files were still
+  placed by hand by remaster.sh and the update script (libssc + iio-sensor-proxy, fastrpc with the Windows ADSP
+  files, rEFInd, the GNOME patches) and the five out-of-tree drivers were signed `.ko` copies in
+  `/usr/lib/modules/<k>/updates/` that no package owned. Also found: a leftover
+  `sb4edge-tweaks-xr@sb4edge/schemas/gschemas.compiled` from the uuid rename, and `usbcore.autosuspend=-1` twice on
+  the command line (the installer copies the live entry's copy into `/etc/default/grub`, `60-sb4edge.cfg` added it
+  again). `sb4edge-windows-unlock.service` is disabled but runs at boot: `sb4edge-windows-mount.service` has
+  `Wants=` on it, as intended.
+- `sb4edge-tweaks-standard` is merged back into `sb4edge-tweaks` (Provides/Conflicts/Replaces). Its files keep their
+  paths; fprintd/libfprint/gir1.2-fprint-2.0 are Recommends. Without the FPrint typelib the fingerprint services do
+  not start (`ConditionPathExists`) and `sb4edge-fingerprint-import --auto/--pam` exits 0, so the PAM session line
+  is harmless on the minimal install. The standard package's prerm/postrm steps (pam-auth-update, gdm overlay) are
+  in the one package's scripts; on the upgrade apt removes the old package first, then the new postinst unmasks the
+  import service again and re-adds the PAM profile.
+- Drivers: one DKMS module set, `sb4edge-drivers/<package version>` in `/usr/src/sb4edge-drivers-<v>/`, copied from
+  `extra/` by build-tweaks.sh with `debian-tweaks/dkms/{Kbuild,dkms.conf.in}`. One kbuild tree with a top-level
+  `Kbuild` (`obj-m += <dir>/ ...`) so modpost sees the battery driver's `sgb_ec_excmd()` export when it links the
+  keyboard driver; the battery driver's own Makefile works unchanged as a kbuild subdir file.
+  `BUILD_EXCLUSIVE_KERNEL="-sb4edge$"`. Native test build against `/lib/modules/7.4.0-rc5-sb4edge/build` as a normal
+  user: all five build and carry the running kernel's vermagic (gcc 15.3 vs the kernel's 15.2 and no pahole only
+  warn). postinst builds for each `-sb4edge` kernel with headers, removes the hand-placed copies only after that
+  build worked (unowned files only), installs, and refreshes that kernel's initramfs if its drivers changed (not on
+  a first install: the image build and the installer make their own). prerm removes the set on remove/upgrade.
+  DKMS signs with its own key, which the kernel does not trust; the kernel does not enforce signatures, so the
+  drivers load with the "E" taint instead of the signed builds' clean load. remaster.sh checks that the five
+  modules resolve to `updates/` for the image's kernel and deletes the signing key DKMS made in the image.
+  dkms was not installed on the laptop, so the dkms tool itself is untested until the package is installed.
+- Build outputs copied in by build-tweaks.sh (it stops with the step to run when one is missing): out/ssc/root,
+  fluence/fastrpc-build, windows-files/adsp, refind/*.deb + refind/theme/sb4edge, patches/gnome-*. The host
+  binaries are stripped now (lintian), the Hexagon files are not (overrides). The laptop's iio-sensor-proxy was
+  identical to the Mac's out/ssc build; its libssc, ssccli and adsprpcd differ from the Mac's 2026-12-01 rebuild of
+  the same pinned sources (build IDs), and the ADSP files and rEFInd are identical. The package is built natively on
+  the laptop (no Docker): with out/ssc and fluence/fastrpc-build copied from the Mac's build tree.
+- The update script embeds the one package and no prebuilt modules (the 7.4-rc3 iris/ath12k modules are dropped:
+  rc4 has those fixes); a kernel from the release is installed only with its headers, and its drivers are built by
+  `dkms autoinstall` before its initramfs is made again.
+- `sb4edge-wifi-band`: the processes that pause the switch back to 5 GHz are `BAND_HOLD_APPS` in
+  `/etc/default/sb4edge-wifi` (default `wfica`, unchanged behaviour).
+- Checks on `out/sb4edge-tweaks_0.20261205.2138_arm64.deb` (6.6 MB, 643 entries): lintian has no errors (warnings
+  only: udev rules without appstream modaliases, no man page, the GNOME rebuild helper reading the dpkg database);
+  every file of the two installed packages is in it except the old package's own doc/lintian files; no username,
+  home path, IP or MAC address in it (the only MAC is the documentation example in zz-sb4edge-wifi-mac.conf; the
+  e-mail addresses are the maintainer's noreply address and upstream extension/translation credits).

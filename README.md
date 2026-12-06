@@ -20,10 +20,11 @@ shasum -a 256 -c SHA256SUMS      # Linux: sha256sum -c SHA256SUMS
 Or build it yourself with `build.sh` (below).
 
 **Already installed?** Fixes made after a release come as `sb4edge-update.sh` on the same release page: run
-`sudo sh sb4edge-update.sh` once (no reinstall). It installs the system tweaks as two packages, `sb4edge-tweaks` and
-`sb4edge-tweaks-standard` (see below), keeps your settings in `/etc`, and removes the files earlier versions placed by
-hand (changed ones are moved to `/var/lib/sb4edge/legacy/`). For a kernel update, download the matching image and
-headers packages from the same release and put them next to the script; for the newest video/graphics stack
+`sudo sh sb4edge-update.sh` once (no reinstall). It installs the system tweaks as one package, `sb4edge-tweaks` (see below; it
+replaces the earlier second package `sb4edge-tweaks-standard`), keeps your settings in `/etc`, and removes the files
+earlier versions placed by hand (changed ones are moved to `/var/lib/sb4edge/legacy/`). For a kernel update, download
+the matching image and headers packages from the same release and put them next to the script (the drivers are built
+against the headers); for the newest video/graphics stack
 (FFmpeg, GStreamer, Mesa, qcom-va-driver from upstream git), put the release's `sb4edge-media_<date>_arm64.tar` there
 too.
 
@@ -66,13 +67,16 @@ Tweaks that exist only for my own apps and setup are not part of this repository
 - **Kernel**: mainline Linux v7.4-rc5 with Maxim Storetvedt's Galaxy Book4 Edge devicetree series and this
   project's changes (`patches/kernel`), packaged as `linux-image-7.4.0-rc5-sb4edge`, wrapped in the stubble EFI
   stub so the devicetree is chosen from the SMBIOS hardware IDs.
-- **Out-of-tree drivers** (`extra/`): EC battery and keyboard, USB-C (retimers and PD controller helper).
+- **Out-of-tree drivers** (`extra/`): EC battery and keyboard, USB-C (retimers and PD controller helper), NPU load
+  counter, UFS hold. They ship in `sb4edge-tweaks` as the DKMS module set `sb4edge-drivers`, built for every
+  `-sb4edge` kernel whose headers are installed (`dkms status` shows them).
 - **Firmware** from the Windows drivers (`fw/`, `windows-files/`): ADSP/CDSP, GPU, video codec, audio modules, and the Wi-Fi board data (only
   while Ubuntu's own `linux-firmware` lacks this board's entry; recent versions have it).
-- **System tweaks as Debian packages** (`package/`, `package-standard/`, built by `build-tweaks.sh`): every script,
-  service, udev rule, sleep hook, boot (GRUB, dracut, stubble) and sound/sensor setting the project installs comes as
-  `sb4edge-tweaks`, plus `sb4edge-tweaks-standard` for the fingerprint and camera files of Ubuntu's extended install.
-  `dpkg -L sb4edge-tweaks` lists every file; apt updates and removes them cleanly. `tools/drift-check.sh` (read-only,
+- **System tweaks as one Debian package** (`package/`, built by `build-tweaks.sh`): every script, service, udev rule,
+  sleep hook, boot (GRUB, dracut, stubble) and sound/sensor setting the project installs comes as `sb4edge-tweaks`,
+  together with the GNOME extensions, the drivers (DKMS), the light sensor and Fluence helpers, rEFInd, and the
+  fingerprint and camera files (used where the rebuilt libfprint and libcamera of Ubuntu's extended install are;
+  inert elsewhere). `dpkg -L sb4edge-tweaks` lists every file; apt updates and removes them cleanly. `tools/drift-check.sh` (read-only,
   no root) checks an installed system against the packages and the repo.
 - **Audio** (`package/usr/share/alsa`, `package/usr/share/pipewire`, `package/usr/share/wireplumber`): topology, UCM
   for the four speakers, microphone setup, Fluence.

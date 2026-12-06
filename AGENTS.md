@@ -24,8 +24,8 @@ A single-file version of all of this plus every text source is attached to each 
 | `build-*.sh`, `patches/<pkg>/` | Rebuilt Ubuntu packages (cryptsetup, Resources), libssc, fastrpc |
 | `build-media.sh`, `patches/media/<component>/` | FFmpeg master, GStreamer main (+ libnice), Mesa main, qcom-va-driver from upstream git with Ubuntu's packaging -> `out/media/` (`./build.sh media`) |
 | `build-gnome.sh`, `patches/gnome-*` | GNOME Settings + settings daemon with the automatic brightness modes and fingerprint relabelling |
-| `package/`, `package-standard/` | Every file installed onto the system, at its install path (`package/usr/lib/sb4edge/...` is installed as `/usr/lib/sb4edge/...`); `package-standard/` is for the extended install's fingerprint/camera stack. See `CLAUDE.md`. |
-| `build-tweaks.sh`, `debian-tweaks/`, `debian-tweaks-standard/` | Builds `out/sb4edge-tweaks_*.deb` (`package/` + GNOME extensions) and `out/sb4edge-tweaks-standard_*.deb` (`package-standard/`: fingerprint, camera); `./build.sh tweaks` |
+| `package/` | Every file installed onto the system, at its install path (`package/usr/lib/sb4edge/...` is installed as `/usr/lib/sb4edge/...`). See `CLAUDE.md`. |
+| `build-tweaks.sh`, `debian-tweaks/` | Builds `out/sb4edge-tweaks_*.deb`: `package/`, the GNOME extensions, the `extra/` drivers as DKMS sources (`debian-tweaks/dkms/`), and the build outputs of `usbc`, `ssc`, `fastrpc` plus rEFInd and the GNOME patches; `./build.sh tweaks` (or natively, after those steps) |
 | `overlay/` | Inputs that are not installed as-is: GNOME extension zips (unpacked at install), the live ISO's `grub.cfg`, audio source notes |
 | `remaster.sh` | Builds the ISO from Ubuntu's: installs everything above, sanity-checks the DTB, writes the ISO |
 | `refind/` | Boot menu (rEFInd config, theme, GRUB build), `refind/mockup` = design drafts |
@@ -44,8 +44,8 @@ A single-file version of all of this plus every text source is attached to each 
   (sign-file) link libcrypto.so.3.
 - QEMU (`test/qemu-test.sh`, `test/vm/run.sh install|boot`) checks boot and the dual-boot install; it cannot test
   BitLocker, the EC, audio, sensors or the fingerprint reader - those need the laptop.
-- `remaster.sh` fails the build if the DTB lacks expected nodes (retimers, keyboard, battery, camera, SD card) or
-  if rebuilt packages / PAM settings did not land. Keep those checks when changing things.
+- `remaster.sh` fails the build if the DTB lacks expected nodes (retimers, keyboard, battery, camera, SD card), if
+  rebuilt packages / PAM settings did not land, or if DKMS did not build the five drivers for the image's kernel. Keep those checks when changing things.
 
 ## Safety rules on real hardware
 

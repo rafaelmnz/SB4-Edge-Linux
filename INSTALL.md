@@ -153,7 +153,9 @@ off).
   recovery key once.
 - **Updates**: use Software Updater / `sudo apt upgrade` as usual. A few packages (kernel, libcamera, libfprint,
   cryptsetup, Resources) are SB4-Edge builds and are held/pinned so updates do not replace them. Do not remove those
-  holds.
+  holds. The laptop's own drivers (battery, keyboard backlight, USB-C, NPU load, UFS hold) come with the
+  `sb4edge-tweaks` package as DKMS sources and are built for each SB4-Edge kernel, so keep its
+  `linux-headers-...-sb4edge` package installed next to it (`dkms status` lists the builds).
 
 ## Removing Linux again
 

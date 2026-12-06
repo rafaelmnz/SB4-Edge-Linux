@@ -29,15 +29,16 @@ changes or removes a tweak. If a rule gets in the way, stop and ask; do not work
 
 ## 2. How things get installed
 
-- Two Debian packages, built by `./build-tweaks.sh` (or `./build.sh tweaks`, in the container):
-  `sb4edge-tweaks` from `package/` plus the GNOME extensions in `overlay/gnome/extensions/` (scripts in
-  `debian-tweaks/`), and `sb4edge-tweaks-standard` from `package-standard/`: the fingerprint and camera files, which
-  need the rebuilt libfprint/libcamera of Ubuntu's extended install (scripts in `debian-tweaks-standard/`).
+- One Debian package, `sb4edge-tweaks`, built by `./build-tweaks.sh` (natively, or `./build.sh tweaks` in the
+  container; scripts in `debian-tweaks/`): `package/`, the GNOME extensions in `overlay/gnome/extensions/`, the
+  out-of-tree drivers of `extra/` as the DKMS module set `sb4edge-drivers` (`debian-tweaks/dkms/`), and build
+  outputs copied in by `build-tweaks.sh` (USB-C helper, libssc + iio-sensor-proxy, fastrpc, rEFInd, GNOME patches).
+  The fingerprint and camera files are in it too: they only act where the rebuilt libfprint/libcamera of Ubuntu's
+  extended install are (it replaced the second package `sb4edge-tweaks-standard` on 2026-12-06).
   `dpkg -L` lists every installed file, upgrades replace files, removal leaves nothing behind, and rollback means
   reinstalling the previous version.
-- Install or upgrade: `sudo apt install ./out/sb4edge-tweaks_<version>_arm64.deb
-  ./out/sb4edge-tweaks-standard_<version>_all.deb` (the second only with the extended install; apt keeps your edits to
-  `/etc` files). Never copy single files from `package/` onto the system.
+- Install or upgrade: `sudo apt install ./out/sb4edge-tweaks_<version>_arm64.deb` (apt keeps your edits to `/etc`
+  files). Never copy single files from `package/` onto the system.
 - A new unit to enable goes in `debian-tweaks/units`. A file that moves or is renamed: add its old path to
   `debian-tweaks/legacy-paths`, so installed machines lose the old copy.
 - Patched Ubuntu packages keep their `+sb4edge<N>` version suffix and are pinned in
@@ -58,16 +59,17 @@ Everything is named `sb4edge-*` (or `NN-sb4edge-*` where the order matters). Use
 | tmpfiles, modules-load, modprobe | `/usr/lib/tmpfiles.d/`, `/usr/lib/modules-load.d/`, `/usr/lib/modprobe.d/` | |
 | Settings read by our scripts | `/etc/default/sb4edge-<name>` | Shipped as a dpkg conffile with the defaults; your values stay across upgrades. Values for this machine are kept in system-tweaks. |
 | Data, patches, firmware helpers | `/usr/share/sb4edge/` | |
+| Out-of-tree drivers | `/usr/src/sb4edge-drivers-<version>/` (DKMS) | Sources from `extra/`, copied by the build; never prebuilt `.ko` files in `updates/`. |
 | GNOME extension | `/usr/share/gnome-shell/extensions/` | Zipped in `overlay/gnome/extensions/`, unpacked into `sb4edge-tweaks` by the build. No per-user copy in `~/.local/share`: it silently overrides the system one. |
 | Boot (GRUB, dracut, kernel hooks) | `/etc/default/grub.d/`, `/etc/dracut.conf.d/`, `/etc/kernel/postinst.d/`, `/etc/grub.d/` | These tools only read `/etc`; conffiles. |
 | Files of other packages (e.g. `/etc/plymouth/plymouthd.conf`) | never shipped | Ship our version under `/usr/share/sb4edge/` and let `postinst` copy it in when needed. |
 
 In the repo, every installed file lives under `package/` at its install path (`package/etc/default/grub.d/...` is
 installed as `/etc/default/grub.d/...`), at the locations in the table above. Everything under `package/etc/` is a
-conffile. Files that belong with the extended install's fingerprint/camera stack go in `package-standard/` instead.
+conffile.
 `overlay/` keeps only inputs that are not installed as-is (GNOME extension zips, the live ISO's `grub.cfg`).
-`remaster.sh` installs both packages into the image and `tools/make-update-script.sh` embeds them; neither copies
-single repo files any more (only build outputs and firmware). When you
+`remaster.sh` installs the package into the image and `tools/make-update-script.sh` embeds it; neither copies
+single repo files or build outputs any more (only firmware). When you
 move or rename a file, add its old path to `debian-tweaks/legacy-paths`.
 
 ## 4. No leftovers

@@ -36,8 +36,15 @@ implemented but not tested on hardware; **[open]** not solved.
   `snd_soc_rtd_add_component()` then appended after N NULL slots, so no component ever probed and the sound card
   never registered. Fix was `rtd->num_components = 0` after allocation. Not board-specific: any ASoC card on rc2.
 - Out-of-tree modules (`extra/`): `samsung-galaxybook-battery` (EC battery, mailbox), `samsung-galaxybook-kbd`
-  (keyboard light, Fn key, fan hwmon, platform_profile), `gb4e-typec` (retimer/orientation glue), plus `usbc`
-  (userspace PD helper).
+  (keyboard light, Fn key, fan hwmon, platform_profile), `gb4e-typec` (retimer/orientation glue), `sb4-cdsp-stats`
+  (NPU load), `icc-hold` (UFS interconnect hold across suspend), plus `usbc` (userspace PD helper). Since 2026-12-06
+  the five modules ship as one DKMS module set, `sb4edge-drivers`, inside `sb4edge-tweaks`: one kbuild tree with a
+  top-level Kbuild (`debian-tweaks/dkms/Kbuild`), so modpost resolves the keyboard driver's use of the battery
+  driver's exported `sgb_ec_excmd()`; `BUILD_EXCLUSIVE_KERNEL="-sb4edge$"` (only the project's kernels have the DT
+  nodes). They build natively against the installed headers (gcc 15.3 vs the kernel's 15.2 only warns). DKMS signs
+  them with its own key, which the kernel does not trust; signatures are not enforced (no MODULE_SIG_FORCE, Secure
+  Boot off), so they load with the "E" taint. Earlier releases copied signed prebuilt `.ko` files into `updates/`;
+  `postinst` removes those once the DKMS build for that kernel worked.
 - Idle: a third-party 6.19 tree drops CL5 + SS3 idle states to avoid idle crashes; prepared as an optional dtsi,
   **not needed so far** on 7.4.
 
@@ -379,7 +386,8 @@ implemented but not tested on hardware; **[open]** not solved.
 - Kernel crash logs: makedumpfile rejects this kernel ("VA Bits 52 not supported"), so kdump saved nothing.
   sb4edge-gnome-persist patches kdump-config's dump_dmesg() to fall back to vmcore-dmesg.
 - Out-of-tree modules loaded early (samsung_galaxybook_battery) are copied into the initramfs: after rebuilding one,
-  run update-initramfs -u, or the next boot keeps the old module.
+  run update-initramfs -u, or the next boot keeps the old module. `sb4edge-tweaks`' postinst does that for a kernel
+  whose DKMS drivers changed; for a new kernel, dkms' own kernel hook runs before dracut's.
 - Initramfs size: ubuntu-x1e-settings' dracut module copies all of qcom/x1e80100 (every vendor's ADSP/CDSP firmware),
   113 MB in all. GRUB reads the whole image before the kernel starts, while the screen is black after rEFInd.
   /etc/dracut.conf.d/sb4edge-slim.conf (remove_items) drops the other vendors' dirs and other ath12k chips: 76 MB.
