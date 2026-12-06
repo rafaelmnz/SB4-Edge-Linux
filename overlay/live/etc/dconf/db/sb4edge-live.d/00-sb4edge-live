@@ -1,0 +1,4 @@
+# Live session only (copied into the casper layer minimal.standard.live, which the installer does not copy):
+# SimpleWeather's first-run welcome dialog would open on top of the installer. Installed systems still show it.
+[org/gnome/shell/extensions/simple-weather]
+is-activated=true

@@ -13,6 +13,12 @@ SRC=/iso/src
 B=/iso/base
 SQ="-comp xz -b 131072 -noappend -no-progress -processors 14"
 log() { echo "=== $(date +%T) $*"; }
+# Every installed system makes its own machine-id at first boot, but only when /etc/machine-id is empty. Package
+# scripts run in the chroots below write one, so every layer is packed with it emptied, as Ubuntu ships it.
+clear_ids() {
+	[ ! -e "$1/etc/machine-id" ] || : > "$1/etc/machine-id"
+	[ -L "$1/var/lib/dbus/machine-id" ] || rm -f "$1/var/lib/dbus/machine-id"
+}
 
 log "fresh copy of ISO tree"
 rm -rf "$SRC"; mkdir -p "$SRC"
@@ -339,6 +345,7 @@ log "collect changed dpkg stanzas"
 python3 /work/dpkgstatus.py diff /iso/status.before "$B/var/lib/dpkg/status" /iso/changed.json
 
 log "rebuild base layer"
+clear_ids "$B"
 mksquashfs "$B" $SRC/casper/minimal.squashfs.new $SQ >/dev/null
 mv $SRC/casper/minimal.squashfs.new $SRC/casper/minimal.squashfs
 DELTA=$(( $(du -sB1 "$B" | cut -f1) - BASE_BEFORE ))
@@ -432,6 +439,7 @@ umount $M /iso/std-b
 rm -rf $S/var/lib/apt/lists $S/var/cache/apt/*.bin
 [ ! -e /iso/std-lists.orig ] || mv /iso/std-lists.orig $S/var/lib/apt/lists
 python3 /work/dpkgstatus.py diff /iso/std-status.before $S/var/lib/dpkg/status /iso/changed-std.json
+clear_ids $S
 mksquashfs $S $SRC/casper/minimal.standard.squashfs.new $SQ \
     -xattrs-exclude '^trusted\.overlay\.(origin|impure|nlink|upper|redirect|metacopy)$' >/dev/null
 mv $SRC/casper/minimal.standard.squashfs.new $SRC/casper/minimal.standard.squashfs
@@ -454,10 +462,16 @@ mount -t squashfs -o loop,ro $SRC/casper/minimal.standard.squashfs /iso/lv-s
 mount -t overlay overlay -o lowerdir=/iso/lv-s:/iso/lv-b,upperdir=$LV,workdir=/iso/lv-w,index=off,redirect_dir=off,metacopy=off $LM
 for d in proc sys dev dev/pts; do mount --bind /$d $LM/$d; done
 chroot_net_upgrade $LM
+# Live session only (overlay/live): no SimpleWeather welcome dialog over the installer (a dconf default; the
+# installed system, made from the base and desktop layers, has no dconf "user" profile and still shows it).
+cp -a /work/overlay/live/. $LM/
+chroot $LM dconf compile /etc/dconf/db/sb4edge-live /etc/dconf/db/sb4edge-live.d
+[ -s $LV/etc/dconf/db/sb4edge-live ] || { echo "live dconf database missing"; exit 1; }
 for d in dev/pts dev sys proc; do umount $LM/$d; done
 umount $LM /iso/lv-s /iso/lv-b
 rm -rf $LV/var/lib/apt/lists $LV/var/cache/apt/*.bin
 [ ! -e /iso/lv-lists.orig ] || mv /iso/lv-lists.orig $LV/var/lib/apt/lists
+clear_ids $LV
 mksquashfs $LV $SRC/casper/minimal.standard.live.squashfs.new $SQ \
     -xattrs-exclude '^trusted\.overlay\.(origin|impure|nlink|upper|redirect|metacopy)$' >/dev/null
 mv $SRC/casper/minimal.standard.live.squashfs.new $SRC/casper/minimal.standard.live.squashfs
@@ -502,11 +516,15 @@ for f in $SRC/casper/minimal.*.squashfs; do
         case "$(basename $f)" in minimal.standard.*)
             python3 /work/dpkgstatus.py merge $d/var/lib/dpkg/status /iso/changed-std.json /iso/std-status.before ;;
         esac
+        clear_ids $d
         mksquashfs $d $f.new $SQ >/dev/null && mv $f.new $f
         echo "  merged $(basename $f)"
     fi
 done
 rm -rf /iso/layer
+for f in $SRC/casper/minimal*.squashfs; do
+    [ "$(unsquashfs -cat $f etc/machine-id 2>/dev/null | wc -c)" = 0 ] || { echo "$(basename $f): /etc/machine-id is not empty"; exit 1; }
+done
 
 log "installer sizes"
 # Source sizes are cumulative: both grow by the base delta, the full desktop also by its layer delta.

@@ -1386,3 +1386,8 @@ or accounts.
   every file of the two installed packages is in it except the old package's own doc/lintian files; no username,
   home path, IP or MAC address in it (the only MAC is the documentation example in zz-sb4edge-wifi-mac.conf; the
   e-mail addresses are the maintainer's noreply address and upstream extension/translation credits).
+- 2026-12-06: the ISO's base layer carried a fixed /etc/machine-id (written by package scripts in the remaster chroot;
+  Ubuntu's 26.10 image ships it empty), so every installed system would have shared one ID. remaster.sh now empties
+  /etc/machine-id (and drops a regular /var/lib/dbus/machine-id) in every layer before packing it and fails the
+  build if any layer still has one. The live session no longer opens SimpleWeather's welcome dialog over the
+  installer: a dconf default in the live layer only (overlay/live); installed systems still show it.
