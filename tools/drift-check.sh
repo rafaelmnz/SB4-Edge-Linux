@@ -105,7 +105,7 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 find /etc /usr /var/lib /boot -xdev \( -path /usr/src -o -path /usr/share/doc -o -path /var/lib/dpkg -o -path /var/lib/apt \
 	-o -path /var/lib/docker -o -path /usr/lib/modules \) -prune -o \( -iname '*sb4edge*' -o -path '*sb4edge*' \) \
 	\( -type f -o -type l \) -print 2>/dev/null | sort > "$T/found"
-tr '\n' '\0' < "$T/found" | xargs -0 -r dpkg-query -S 2>/dev/null | sed -n 's/^[^:]*: //p' | grep '^/' | sort -u > "$T/owned"
+tr '\n' '\0' < "$T/found" | xargs -0 -r dpkg-query -S 2>/dev/null | sed -n 's#^[^/]*: /#/#p' | sort -u > "$T/owned"
 comm -23 "$T/found" "$T/owned" > "$T/strays"
 declare -A why count
 mapfile -t rules < <(grep -v -e '^#' -e '^$' tools/drift-allow)

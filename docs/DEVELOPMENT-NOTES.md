@@ -1337,3 +1337,6 @@ or accounts.
   no clk/pd_ignore_unused) without trouble; first GMU hang seen. If it repeats: one boot with
   `clk_ignore_unused pd_ignore_unused` back to tell whether a clock or power domain now gated is the cause.
 
+- `tools/drift-check.sh` reported the Mesa build's `libgallium-...+sb4edge1.so` as owned by no package: it parsed
+  `dpkg-query -S` output by the first colon, so lines of multi-arch packages (`mesa-libgallium:arm64: /path`) never
+  matched. Now everything up to the `: /` before the path is stripped. No real drift; "No drift." again.
