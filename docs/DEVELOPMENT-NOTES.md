@@ -1410,3 +1410,23 @@ or accounts.
   `updates/dkms/` for 7.4.0-rc6-sb4edge, the initramfs carries them, 50-sb4edge-stubble wrapped the image
   (.linux, .dtbauto, .hwids), and GRUB's top-level entry boots rc6. 7.4rc5-2 and Ubuntu's 7.3.0-9-generic stay
   installed as fallbacks.
+
+## 2026-12-07 Boot time: root mount no longer waits for udev settle
+
+- Measured on 7.4rc5-2 (systemd-analyze): kernel 1.4 s + initrd 8.0 s + userspace 5.8 s. The kernel itself is quick
+  (systemd starts in the initramfs ~0.8 s after the kernel clock starts); the initrd is the long part.
+- Initrd timeline: the ADSP/CDSP boot from the qcom-adsp pre-udev hook (2.9 -> 3.7 s), udev coldplug (4.1 -> 5.4 s),
+  root disk and ESP found at 6.6 s, but sysroot mounted only at 9.0 s, right after msm finished binding (8.9 s).
+  Cause: hostonly_cmdline (on with hostonly) bakes root=/ESP into the image, and dracut's base module then adds the
+  ESP as an initqueue "finished" condition. dracut-initqueue checks it once (ESP not there yet at 5.4 s) and then
+  blocks in `udevadm settle`, which returns only when every driver has probed, here the display chain (ADSP ->
+  pmic_glink -> DP -> msm component bind). dracut-pre-mount is skipped by its condition but still ordered
+  After=dracut-initqueue and Before=sysroot.mount, so the root mount waited the whole time.
+- sb4edge-hostonly.conf now sets hostonly_cmdline="no" (GRUB passes root=; rd.driver.pre=qrtr comes from
+  force_drivers and stays). The finished-hook directory is empty, so dracut-initqueue's first check_finished
+  passes before any settle. It also drops the generic x1e80100 adsp.mbn.zst/cdsp.mbn.zst (both devicetrees load
+  the SAMSUNG images): initramfs 43 -> 36 MB.
+- A generic rescue image, /boot/initrd.img-7.4.0-rc6-sb4edge.full (`dracut --no-hostonly --no-hostonly-cmdline`),
+  brings back the "Ubuntu (full initramfs, rescue)" GRUB entry. None existed: the last .full belonged to an older kernel.
+- Still the long pole: the display is up only ~4 s after the ADSP starts, because msm's component bind waits for the
+  DP controllers, which wait for pmic_glink (ADSP). Decoupling eDP from the DP/Type-C chain would be a kernel change.
