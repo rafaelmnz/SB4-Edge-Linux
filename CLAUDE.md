@@ -7,7 +7,7 @@ changes or removes a tweak. If a rule gets in the way, stop and ask; do not work
 
 ## 1. One source of truth
 
-- **This repository** (`~/src/SB4-Edge-Linux`, GitHub `rafaelmnz/SB4-Edge-Linux`, public) holds what everybody with
+- **This repository** (`~/Claude/Ubuntu/Projects/SB4-Edge-Linux`, GitHub `rafaelmnz/SB4-Edge-Linux`, public) holds what everybody with
   a Galaxy Book4 Edge can use: drivers, kernel and GNOME updates, firmware, boot, fixes for Linux errors, hardware
   features (fingerprint renaming, the Lock/Unlock Windows folder) and GNOME improvements the owner would like to see
   in a future GNOME release (the features of Book 4 Edge Tweaks, Hide Top Bar multi-monitor, Top Bar Organizer,
@@ -15,7 +15,7 @@ changes or removes a tweak. If a rule gets in the way, stop and ask; do not work
 - **The owner's personal touch** never goes in this repo: what exists only for his own apps, accounts and way of
   working (RustDesk, Citrix, Syncthing, OneDrive, his app updater), his dotfiles, shortcuts and settings values
   (Wi-Fi country, a pinned MAC address, Windows partition UUIDs), and anything with personal data. It lives in the
-  private repo `rafaelmnz/system-tweaks` (`~/src/system-tweaks`, see its `CLAUDE.md`), installed by its own package
+  private repo `rafaelmnz/system-tweaks` (`~/Claude/Ubuntu/Projects/system-tweaks`, see its `CLAUDE.md`), installed by its own package
   `system-tweaks` or as local overrides under `/etc`.
 - **The test** (rule of 2026-12-04): "would this be wanted in GNOME or Ubuntu for everyone?" goes here; "this is for
   my apps or my setup" goes to system-tweaks. A file belongs in one of the two repos, never both; something found
