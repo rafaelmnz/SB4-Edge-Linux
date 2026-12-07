@@ -1,6 +1,6 @@
 # Samsung Galaxy Book4 Edge 16" on Linux: knowledge base
 
-Distilled, distribution-independent facts from building SB4-Edge-Linux (Ubuntu 27.04 (26.04.1 before), kernel 7.4-rc5). Written
+Distilled, distribution-independent facts from building SB4-Edge-Linux (Ubuntu 27.04 (26.04.1 before), kernel 7.4-rc6). Written
 for people and AI agents who want to reproduce, verify or redo this work in another way (another distribution,
 upstream patches, a different userspace). Each section: **hardware**, **what was wrong**, **the fix used here**,
 **how it was verified**, **open points / alternatives**. File paths refer to this repository. The chronological log
@@ -24,7 +24,7 @@ implemented but not tested on hardware; **[open]** not solved.
 
 ## Kernel
 
-- Base: mainline **v7.4-rc5** (fe6ff8d5d675) + Maxim Storetvedt's Galaxy Book4 Edge devicetree series (v8,
+- Base: mainline **v7.4-rc6** (292ac9b693fa; all 27 patches apply unchanged) + Maxim Storetvedt's Galaxy Book4 Edge devicetree series (v8,
   patchwork 1177250; `patches/kernel/0001-0003`) + local changes (`patches/kernel/0004-sb4edge-local-changes.patch`).
   `prepare-kernel.sh` applies them; `build-kernel.sh` builds Debian packages; config = Ubuntu's config ∪ arm64
   defconfig + `sb4edge.config`.

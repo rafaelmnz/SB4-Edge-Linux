@@ -76,8 +76,8 @@ now sleep, but the chip's main power rail never collapses yet (under investigati
 boot, fixes for Linux errors, hardware features, and GNOME improvements I would like to see in a future GNOME release.
 Tweaks that exist only for my own apps and setup are not part of this repository.
 
-- **Kernel**: mainline Linux v7.4-rc5 with Maxim Storetvedt's Galaxy Book4 Edge devicetree series and this
-  project's changes (`patches/kernel`), packaged as `linux-image-7.4.0-rc5-sb4edge`, wrapped in the stubble EFI
+- **Kernel**: mainline Linux v7.4-rc6 with Maxim Storetvedt's Galaxy Book4 Edge devicetree series and this
+  project's changes (`patches/kernel`), packaged as `linux-image-7.4.0-rc6-sb4edge`, wrapped in the stubble EFI
   stub so the devicetree is chosen from the SMBIOS hardware IDs.
 - **Out-of-tree drivers** (`extra/`): EC battery and keyboard, USB-C (retimers and PD controller helper), NPU load
   counter, UFS hold. They ship in `sb4edge-tweaks` as the DKMS module set `sb4edge-drivers`, built for every

@@ -55,7 +55,7 @@ make -j"$jobs" Image.gz modules dtbs >/work/logs/kernel.log 2>&1 || {
     tail -60 /work/logs/kernel.log >&2
     exit 1
 }
-make -j"$jobs" bindeb-pkg KDEB_PKGVERSION=${KDEB_PKGVERSION:-7.4rc5-2} >/work/logs/deb.log 2>&1
+make -j"$jobs" bindeb-pkg KDEB_PKGVERSION=${KDEB_PKGVERSION:-7.4rc6-1} >/work/logs/deb.log 2>&1
 rm -f /work/out/*.deb
 mv /src/*.deb /work/out/
 ls -la /work/out

@@ -1400,3 +1400,13 @@ or accounts.
   fails if the 14" DTB is missing. (#16) A 16" with board `NP960XMA_KB1US` got no UCM profile (Dummy Output):
   the long-name links were made by a loop in remaster.sh for two boards only. They are now real symlinks in the
   package (`/usr/share/alsa/ucm2/conf.d/x1e80100/`), with NP960XMA_KB1US added, so updates fix installed systems.
+
+## 2026-12-07 Kernel 7.4-rc6
+
+- The kernel build and ISO remaster now target upstream v7.4-rc6 (292ac9b693fa), Debian package version 7.4rc6-1.
+  All 27 patches (0001-0027) apply unchanged; the config checks in build-kernel.sh all pass. Built on the Apple
+  Silicon build host (`./build.sh kernel`, about an hour with the host's other containers running).
+- Installed on the laptop with its headers: DKMS built the five `sb4edge-drivers` modules into
+  `updates/dkms/` for 7.4.0-rc6-sb4edge, the initramfs carries them, 50-sb4edge-stubble wrapped the image
+  (.linux, .dtbauto, .hwids), and GRUB's top-level entry boots rc6. 7.4rc5-2 and Ubuntu's 7.3.0-9-generic stay
+  installed as fallbacks.

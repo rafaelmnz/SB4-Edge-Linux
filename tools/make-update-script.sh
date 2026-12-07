@@ -154,6 +154,9 @@ cat <<EOF
 #     every SB4-Edge kernel whose headers are installed, including kernels installed later; this needs dkms (with
 #     gcc and make), which apt installs from the internet. The fingerprint services stay off where the fingerprint
 #     library is not installed. Takes effect at the next boot.
+# 2026-12-07:
+# 44. Linux 7.4-rc6 (7.4rc6-1, same patches as 7.4rc5-2): place linux-image-7.4.0-rc6-sb4edge_7.4rc6-1_arm64.deb and
+#     its linux-headers .deb next to this script. The drivers are built for it by DKMS; 7.4-rc5 stays in GRUB.
 set -eu
 KREL=$KREL
 KVER=$KVER
