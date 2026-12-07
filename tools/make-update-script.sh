@@ -157,6 +157,11 @@ cat <<EOF
 # 2026-12-07:
 # 44. Linux 7.4-rc6 (7.4rc6-1, same patches as 7.4rc5-2): place linux-image-7.4.0-rc6-sb4edge_7.4rc6-1_arm64.deb and
 #     its linux-headers .deb next to this script. The drivers are built for it by DKMS; 7.4-rc5 stays in GRUB.
+# 45. Faster boot: the initramfs mounts the root partition as soon as it appears, instead of first waiting for
+#     every driver (including the display) to finish probing; it is also ~7.5 MB smaller (generic DSP firmware the
+#     Samsung devicetrees never load is left out). The first boot after the update rebuilds the kdump image once.
+# 46. (from the 2026-12-06 package update) Sound on 16" boards NP960XMA_KB1US (#16), and the 14" devicetree and
+#     hardware IDs in the boot wrapper (#2).
 set -eu
 KREL=$KREL
 KVER=$KVER

@@ -1430,3 +1430,13 @@ or accounts.
   brings back the "Ubuntu (full initramfs, rescue)" GRUB entry. None existed: the last .full belonged to an older kernel.
 - Still the long pole: the display is up only ~4 s after the ADSP starts, because msm's component bind waits for the
   DP controllers, which wait for pmic_glink (ADSP). Decoupling eDP from the DP/Type-C chain would be a kernel change.
+
+## 2026-12-07 Release v2026.12.07-27.04.9 (kernel-only)
+
+- Kernel 7.4-rc6 (7.4rc6-1), sb4edge-tweaks 0.20261207.1155 (initramfs boot fix), a new sb4edge-update.sh (items 44-46)
+  and the AI bundle. The ISO and sb4edge-media_20261204 are carried over unchanged from v2026.12.06-27.04.8 (the ISO
+  still has 7.4-rc5 and the 2026-12-05 package; the update script brings an install from it up to date).
+- Tested on the laptop: rc6 boots, all five DKMS drivers load, ADSP/CDSP, Wi-Fi (6 GHz, 160 MHz), audio, eDP VRR,
+  backlight, fingerprint reader; same kernel error set as rc5. Not tested: suspend, external monitor.
+- The update script's libfprint and Resources packages were taken unchanged from the previous update script (SHA-256
+  checked); they were not rebuilt.

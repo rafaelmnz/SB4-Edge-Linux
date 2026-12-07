@@ -13,7 +13,7 @@ Everything is in one release, the [latest one](https://github.com/rafaelmnz/SB4-
 
 | File | What it is |
 |---|---|
-| `ubuntu-27.04-sb4edge-desktop-arm64.iso.part1..3` | The installer/live ISO, split in parts |
+| `ubuntu-27.04-sb4edge-desktop-arm64.iso.part1..3` | The installer/live ISO, split in parts (a kernel-only release keeps the previous ISO; after installing, run `sb4edge-update.sh` with the release's kernel packages) |
 | `sb4edge-tweaks_<version>_arm64.deb` | Every system tweak, fix, driver (DKMS) and GNOME extension of this project, as one package |
 | `linux-image-…-sb4edge_…_arm64.deb`, `linux-headers-…` | The kernel; the headers are needed to build the drivers |
 | `sb4edge-media_<date>_arm64.tar` | Newest video/graphics stack (FFmpeg, GStreamer, Mesa, qcom-va-driver from upstream git) |
