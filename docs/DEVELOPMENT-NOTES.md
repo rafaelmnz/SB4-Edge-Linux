@@ -1431,12 +1431,12 @@ or accounts.
 - Still the long pole: the display is up only ~4 s after the ADSP starts, because msm's component bind waits for the
   DP controllers, which wait for pmic_glink (ADSP). Decoupling eDP from the DP/Type-C chain would be a kernel change.
 
-## 2026-12-07 Release v2026.12.07-27.04.9 (kernel-only)
+## 2026-12-07 Update release v2026.12.07-27.04.9 (packages only)
 
-- Kernel 7.4-rc6 (7.4rc6-1), sb4edge-tweaks 0.20261207.1155 (initramfs boot fix), a new sb4edge-update.sh (items 44-46)
-  and the AI bundle. The ISO and sb4edge-media_20261204 are carried over unchanged from v2026.12.06-27.04.8 (the ISO
-  still has 7.4-rc5 and the 2026-12-05 package; the update script brings an install from it up to date).
+- New release layout, by the owner's rule: between ISOs, an update release holds only the new .deb packages plus
+  SHA256SUMS; the ISO release (here v2026.12.06-27.04.8, with the ISO, media tar, update script and AI bundle) is
+  kept, and older releases are removed only when a new ISO release is uploaded.
+- This one: linux-image/headers 7.4.0-rc6-sb4edge 7.4rc6-1 and sb4edge-tweaks 0.20261207.1155 (initramfs boot fix).
+  tools/make-update-script.sh has items 44-46 for the next ISO release's update script.
 - Tested on the laptop: rc6 boots, all five DKMS drivers load, ADSP/CDSP, Wi-Fi (6 GHz, 160 MHz), audio, eDP VRR,
   backlight, fingerprint reader; same kernel error set as rc5. Not tested: suspend, external monitor.
-- The update script's libfprint and Resources packages were taken unchanged from the previous update script (SHA-256
-  checked); they were not rebuilt.

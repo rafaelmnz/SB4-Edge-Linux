@@ -8,12 +8,18 @@ userspace pieces this laptop needs.
 
 ## Download
 
-Everything is in one release, the [latest one](https://github.com/rafaelmnz/SB4-Edge-Linux/releases/latest)
-(older releases are removed when a new one comes out):
+Two kinds of [releases](https://github.com/rafaelmnz/SB4-Edge-Linux/releases):
+
+- An **ISO release** has everything below. It stays up until the next ISO release replaces it; then the older
+  releases are removed.
+- An **update release**, between ISO releases, has only the new `.deb` packages (kernel and/or `sb4edge-tweaks`)
+  and `SHA256SUMS`. Install it on top of the newest ISO release with `sudo apt install ./<package>.deb ...`.
+
+An ISO release has these files:
 
 | File | What it is |
 |---|---|
-| `ubuntu-27.04-sb4edge-desktop-arm64.iso.part1..3` | The installer/live ISO, split in parts (a kernel-only release keeps the previous ISO; after installing, run `sb4edge-update.sh` with the release's kernel packages) |
+| `ubuntu-27.04-sb4edge-desktop-arm64.iso.part1..3` | The installer/live ISO, split in parts |
 | `sb4edge-tweaks_<version>_arm64.deb` | Every system tweak, fix, driver (DKMS) and GNOME extension of this project, as one package |
 | `linux-image-…-sb4edge_…_arm64.deb`, `linux-headers-…` | The kernel; the headers are needed to build the drivers |
 | `sb4edge-media_<date>_arm64.tar` | Newest video/graphics stack (FFmpeg, GStreamer, Mesa, qcom-va-driver from upstream git) |
@@ -31,7 +37,7 @@ shasum -a 256 -c SHA256SUMS      # Linux: sha256sum -c SHA256SUMS
 (Windows: `copy /b ubuntu-27.04-sb4edge-desktop-arm64.iso.part1 + ...part2 + ...part3 ubuntu-27.04-sb4edge-desktop-arm64.iso`.)
 Or build it yourself with `build.sh` (below).
 
-**Already installed?** Run the release's `sb4edge-update.sh` once with `sudo sh sb4edge-update.sh` (no reinstall),
+**Already installed?** Install the packages of any newer update release, or run the ISO release's `sb4edge-update.sh` once with `sudo sh sb4edge-update.sh` (no reinstall),
 or install just the package: `sudo apt install ./sb4edge-tweaks_<version>_arm64.deb`. It installs the system tweaks as one package, `sb4edge-tweaks` (see below; it
 replaces the earlier second package `sb4edge-tweaks-standard`), keeps your settings in `/etc`, and removes the files
 earlier versions placed by hand (changed ones are moved to `/var/lib/sb4edge/legacy/`). For a kernel update, download

@@ -10,7 +10,7 @@ Start here:
 2. `docs/DEVELOPMENT-NOTES.md` - the full chronological log, including dead ends and measurements.
 3. `README.md` (status, credits), `INSTALL.md` (dual boot with Windows).
 
-A single-file version of all of this plus every text source is attached to each GitHub release as
+A single-file version of all of this plus every text source is attached to each ISO release on GitHub as
 `sb4edge-ai-bundle.md` (made by `scripts/make-ai-bundle.py`).
 
 ## Layout
@@ -68,3 +68,6 @@ A single-file version of all of this plus every text source is attached to each 
   is never committed (describe protocols instead).
 - Commit messages describe what changed and why; keep `docs/DEVELOPMENT-NOTES.md` and `ai/KNOWLEDGE.md` current
   when a finding changes.
+- Releases: an ISO release carries the ISO parts, kernel and `sb4edge-tweaks` packages, media tar, update script, AI
+  bundle and `SHA256SUMS`. Between ISOs, an update release carries only the new `.deb` packages and `SHA256SUMS`.
+  Older releases are deleted only when a new ISO release is uploaded.
