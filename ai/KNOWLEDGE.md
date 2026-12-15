@@ -559,10 +559,22 @@ implemented but not tested on hardware; **[open]** not solved.
   `windows-look.reg` writes them itself: `Control Panel\Colors` uses Windows' value names (`ActiveTitle`,
   `Hilight`...), not the theme ini's. A test program without a comctl32 v6 manifest shows classic controls, as on
   Windows.
-- Mixed scales: winewayland maps Windows pixels 1:1 to physical pixels and reported the system DPI for every output, so
-  a 100% external monitor next to a 175% panel got programs 1.75x too big. `patches/wine/0003` gives each non-primary
-  output system DPI x (its scale / primary scale), scale = mode size / `xdg_output` logical size; win32u's existing
-  per-monitor DPI handling does the rest. Measured: eDP-1 168, HDMI-1 (1920x1080 at 100%) 101.
+- Mixed scales (175% panel + 100% external monitor): upstream Wine had no working per-monitor DPI on Wayland.
+  1. winewayland reported the system DPI for every output, and Win32 never learned which output a window is on
+     (Wayland has no window positions): a window GNOME shows on the external monitor stayed on the primary monitor
+     in Win32 coordinates. `patches/wine/0003` gives each output system DPI x (its scale / primary scale), scale =
+     mode size / `xdg_output` logical size (measured: eDP-1 168, HDMI-1 101), and tracks `wl_surface` enter/leave.
+     A toplevel's main output is the entered one whose scale equals the preferred fractional scale (GNOME prefers
+     the output with most of the window). When it changes, the window is moved there in raw Win32 coordinates.
+  2. win32u never sent `WM_DPICHANGED` (the name existed only in the spy table). `patches/wine/0004` sends it, with
+     the suggested rect, when a top-level per-monitor aware window lands on a monitor with another DPI. The server
+     already recomputes a window's monitor DPI on every move. `WM_DPICHANGED` needs `RECT *` packing like `WM_MOVING`.
+  3. GNOME lists one mode per output. `add_modes` then took the mode-list entry (no position) as the physical mode, so
+     every secondary monitor was at 0,0. And `monitor_from_rect` matched per-monitor aware callers against
+     system-DPI-scaled monitor rects. Both are fixed in 0004.
+  Checked with a per-monitor v2 test window: opened by GNOME on the external monitor, it was moved to it in Win32,
+  got `WM_DPICHANGED` and shrank 700x400 -> 423x242 (96 -> 58 DPI test prefix). An application move does not move
+  the Wayland window, so it is corrected only at the next output change GNOME reports.
 - PDF-XChange Editor run from the Windows partition needs `Program Files\Common Files\PDF-XChange` (ICU data). Linking
   that folder into the prefix is enough. At start it opens `ms-settings:defaultapps`, which Wine cannot handle ("no
   Windows program configured" box, harmless). Before the link, its ICU error box was created but never showed on

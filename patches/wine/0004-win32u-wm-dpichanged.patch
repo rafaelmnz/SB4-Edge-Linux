@@ -1,0 +1,185 @@
+From: sb4edge
+Subject: [PATCH] win32u: WM_DPICHANGED, and keep the host position of single-mode sources
+
+- When a top-level per-monitor DPI aware window ends up on a monitor with another DPI, send WM_DPICHANGED with the
+  suggested rect (size scaled by new/old DPI; unchanged when maximized or minimized), and for per-monitor v2
+  WM_DPICHANGED_BEFOREPARENT/AFTERPARENT to its children, then refresh the frame for the new non-client metrics.
+  WM_DPICHANGED carries a RECT * like WM_MOVING (message packing, wow64).
+- add_modes: a host that lists one mode per source (winewayland under GNOME) gave the mode list entry, which has
+  no position, as the physical mode, so every secondary monitor was reported at 0,0. Keep the host's position.
+- MonitorFromRect/Point/Window: per-monitor aware callers (DPI 0) were matched against monitor rects scaled to
+  the system DPI, but GetMonitorInfo gives them unscaled rects; match them unscaled.
+---
+--- a/dlls/win32u/sysparams.c
++++ b/dlls/win32u/sysparams.c
+@@ -2223,6 +2223,12 @@
+     }
+ 
+     physical = modes_count == 1 ? *modes : *current;
++    /* a host mode list entry has no position: keep the host's position of the source */
++    if (current->dmFields & DM_POSITION)
++    {
++        physical.dmFields |= DM_POSITION;
++        physical.dmPosition = current->dmPosition;
++    }
+     if (ctx->is_primary) ctx->primary = *current;
+ 
+     detached.dmPelsWidth = 0;
+@@ -2238,6 +2244,12 @@
+     {
+         if (!read_source_mode( source->key, ENUM_CURRENT_SETTINGS, &virtual ) || is_detached_mode( &virtual ))
+             virtual = physical;
++        else if (physical.dmFields & DM_POSITION)
++        {
++            /* the host decides where the source is */
++            virtual.dmFields |= DM_POSITION;
++            virtual.dmPosition = physical.dmPosition;
++        }
+ 
+         if ((virtual_modes = get_virtual_modes( current, &physical, host_modes, host_modes_count, &virtual_count )))
+         {
+@@ -4811,7 +4823,8 @@
+ 
+ static HMONITOR monitor_from_rect( const RECT *rect, UINT flags, UINT dpi_from )
+ {
+-    UINT dpi = system_dpi;
++    /* per-monitor aware callers (dpi_from 0) use unscaled coordinates, like GetMonitorInfo gives them */
++    UINT dpi = dpi_from ? system_dpi : 0;
+     struct monitor *monitor;
+     HMONITOR ret = 0;
+     RECT r;
+--- a/dlls/win32u/window.c
++++ b/dlls/win32u/window.c
+@@ -4153,9 +4153,52 @@
+ }
+ 
+ /* NtUserSetWindowPos implementation */
++static void send_dpi_changed_to_children( HWND hwnd, UINT msg )
++{
++    HWND *list;
++    int i;
++
++    if (!(list = list_window_children( hwnd ))) return;
++    for (i = 0; list[i]; i++)
++    {
++        send_message( list[i], msg, 0, 0 );
++        send_dpi_changed_to_children( list[i], msg );
++    }
++    free( list );
++}
++
++/* a top-level per-monitor DPI aware window moved to a monitor with another DPI: tell it, as Windows does */
++static void notify_window_dpi_changed( HWND hwnd, UINT old_dpi )
++{
++    static HWND notifying;
++    UINT new_dpi = get_win_monitor_dpi( hwnd ), context = get_window_dpi_awareness_context( hwnd ), style;
++    BOOL v2 = NTUSER_DPI_CONTEXT_GET_VERSION( context ) >= 2;
++    RECT rect;
++
++    if (!new_dpi || new_dpi == old_dpi || notifying == hwnd) return;
++    if (!get_window_rect( hwnd, &rect, new_dpi )) return;
++    style = get_window_long( hwnd, GWL_STYLE );
++    if (!(style & (WS_MAXIMIZE | WS_MINIMIZE)))
++    {
++        rect.right = rect.left + muldiv( rect.right - rect.left, new_dpi, old_dpi );
++        rect.bottom = rect.top + muldiv( rect.bottom - rect.top, new_dpi, old_dpi );
++    }
++    TRACE( "hwnd %p dpi %u -> %u, suggested %s\n", hwnd, old_dpi, new_dpi, wine_dbgstr_rect( &rect ));
++
++    notifying = hwnd;
++    if (v2) send_dpi_changed_to_children( hwnd, WM_DPICHANGED_BEFOREPARENT );
++    send_message( hwnd, WM_DPICHANGED, MAKEWPARAM( new_dpi, new_dpi ), (LPARAM)&rect );
++    if (v2) send_dpi_changed_to_children( hwnd, WM_DPICHANGED_AFTERPARENT );
++    /* the non-client metrics follow the window DPI */
++    NtUserSetWindowPos( hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
++                        SWP_NOOWNERZORDER | SWP_FRAMECHANGED );
++    notifying = 0;
++}
++
+ BOOL set_window_pos( WINDOWPOS *winpos, int parent_x, int parent_y )
+ {
+     RECT valid_rects[2], surface_rect;
++    UINT old_dpi = 0;
+     struct window_surface *surface;
+     struct window_rects old_rects, new_rects;
+     UINT orig_flags, context;
+@@ -4204,6 +4247,11 @@
+ 
+     context = set_thread_dpi_awareness_context( get_window_dpi_awareness_context( winpos->hwnd ));
+ 
++    if ((winpos->flags & (SWP_NOMOVE | SWP_NOSIZE)) != (SWP_NOMOVE | SWP_NOSIZE) &&
++        NTUSER_DPI_CONTEXT_IS_MONITOR_AWARE( get_window_dpi_awareness_context( winpos->hwnd )) &&
++        NtUserGetAncestor( winpos->hwnd, GA_PARENT ) == get_desktop_window())
++        old_dpi = get_win_monitor_dpi( winpos->hwnd );
++
+     if (!calc_winpos( winpos, &old_rects, &new_rects )) goto done;
+ 
+     /* Fix redundant flags */
+@@ -4291,6 +4339,7 @@
+     if ((winpos->flags & (SWP_NOSIZE|SWP_NOMOVE|SWP_FRAMECHANGED)) != (SWP_NOSIZE|SWP_NOMOVE))
+         NtUserNotifyWinEvent( EVENT_OBJECT_LOCATIONCHANGE, winpos->hwnd, OBJID_WINDOW, 0 );
+ 
++    if (old_dpi) notify_window_dpi_changed( winpos->hwnd, old_dpi );
+     ret = TRUE;
+ done:
+     set_thread_dpi_awareness_context( context );
+--- a/dlls/win32u/message.c
++++ b/dlls/win32u/message.c
+@@ -857,6 +857,7 @@
+     }
+     case WM_SIZING:
+     case WM_MOVING:
++    case WM_DPICHANGED:
+         minsize = sizeof(RECT);
+         if (!get_buffer_space( buffer, sizeof(RECT), buffer_size )) return FALSE;
+         break;
+@@ -1241,6 +1242,7 @@
+     }
+     case WM_SIZING:
+     case WM_MOVING:
++    case WM_DPICHANGED:
+         push_data( data, (RECT *)lparam, sizeof(RECT) );
+         return sizeof(RECT);
+     case WM_MDICREATE:
+@@ -1414,6 +1416,7 @@
+     case CB_GETDROPPEDCONTROLRECT:
+     case WM_SIZING:
+     case WM_MOVING:
++    case WM_DPICHANGED:
+         push_data( data, (RECT *)lparam, sizeof(RECT) );
+         break;
+     case EM_GETLINE:
+@@ -1557,6 +1560,7 @@
+     case LB_GETITEMRECT:
+     case WM_SIZING:
+     case WM_MOVING:
++    case WM_DPICHANGED:
+         memcpy( (RECT *)lparam, buffer, min( sizeof(RECT), size ));
+         break;
+     case EM_GETLINE:
+@@ -1767,6 +1771,7 @@
+         break;
+     case WM_SIZING:
+     case WM_MOVING:
++    case WM_DPICHANGED:
+     case EM_GETRECT:
+     case LB_GETITEMRECT:
+     case CB_GETDROPPEDCONTROLRECT:
+@@ -2056,6 +2061,7 @@
+         }
+     case WM_SIZING:
+     case WM_MOVING:
++    case WM_DPICHANGED:
+     case EM_GETRECT:
+     case EM_SETRECT:
+     case EM_SETRECTNP:
+--- a/dlls/wow64win/user.c
++++ b/dlls/wow64win/user.c
+@@ -943,6 +943,7 @@
+     case LB_GETSELITEMS:
+     case WM_SIZING:
+     case WM_MOVING:
++    case WM_DPICHANGED:
+     case WM_MDIGETACTIVE:
+         break;
+ 

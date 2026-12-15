@@ -1,0 +1,346 @@
+From: sb4edge
+Subject: [PATCH] winewayland: Per-monitor DPI and the monitor a window is on
+
+Windows pixels map 1:1 to physical pixels, but every output got the system DPI, and Win32 never learned which
+output the compositor shows a window on (Wayland has no window positions). With a 175% laptop panel and a 100%
+external monitor, programs on the external monitor were 1.75 times too large.
+
+- Each output gets the system DPI scaled by its compositor scale (mode size / logical size) relative to the
+  primary output.
+- wl_surface enter/leave track the outputs of a toplevel. Its main output is the entered output whose scale matches
+  the preferred fractional scale (the compositor prefers the scale of the output with most of the window), else the
+  latest entered. When that changes, the window is moved there in Win32 coordinates (same size and offset), so
+  win32u gives it that monitor's DPI and sends WM_DPICHANGED (see 0004).
+---
+--- a/dlls/winewayland.drv/display.c
++++ b/dlls/winewayland.drv/display.c
+@@ -24,6 +24,8 @@
+ 
+ #include "config.h"
+ 
++#include <math.h>
++
+ #include "ntstatus.h"
+ #include "waylanddrv.h"
+ 
+@@ -185,6 +187,68 @@
+           output_info_cmp_primary_x_y);
+ }
+ 
++/* Raw (physical) Win32 rect of the output with global id <global_id>, laid out exactly as
++ * WAYLAND_UpdateDisplayDevices does; also the rect of the output containing <pt>, if any. */
++BOOL wayland_output_get_win32_rect(uint32_t global_id, RECT *rect, RECT *containing, POINT pt)
++{
++    struct wayland_output *output;
++    struct output_info *primary = NULL, *output_info;
++    struct wl_array output_info_array;
++    BOOL found = FALSE;
++
++    SetRectEmpty(containing);
++    wl_array_init(&output_info_array);
++    pthread_mutex_lock(&process_wayland.output_mutex);
++
++    wl_list_for_each(output, &process_wayland.output_list, link)
++    {
++        if (!output->current.current_mode) continue;
++        if (!(output_info = wl_array_add(&output_info_array, sizeof(*output_info)))) break;
++        output_info->output = &output->current;
++    }
++    output_info_array_arrange_physical_coords(&output_info_array);
++
++    wl_array_for_each(output_info, &output_info_array)
++    {
++        RECT r;
++        if (!primary) primary = output_info;
++        SetRect(&r, output_info->x - primary->x, output_info->y - primary->y,
++                output_info->x - primary->x + output_info->output->current_mode->width,
++                output_info->y - primary->y + output_info->output->current_mode->height);
++        if (PtInRect(&r, pt)) *containing = r;
++        wl_list_for_each(output, &process_wayland.output_list, link)
++        {
++            if (&output->current == output_info->output && output->global_id == global_id)
++            {
++                *rect = r;
++                found = TRUE;
++            }
++        }
++    }
++
++    pthread_mutex_unlock(&process_wayland.output_mutex);
++    wl_array_release(&output_info_array);
++    return found;
++}
++
++/* Compositor scale of the output with global id <global_id>, 0 if unknown. */
++double wayland_output_get_scale(uint32_t global_id)
++{
++    struct wayland_output *output;
++    double scale = 0;
++
++    pthread_mutex_lock(&process_wayland.output_mutex);
++    wl_list_for_each(output, &process_wayland.output_list, link)
++    {
++        if (output->global_id != global_id || !output->current.current_mode) continue;
++        if (output->current.logical_w)
++            scale = (double)output->current.current_mode->width / output->current.logical_w;
++        break;
++    }
++    pthread_mutex_unlock(&process_wayland.output_mutex);
++    return scale;
++}
++
+ static void wayland_add_device_gpu(const struct gdi_device_manager *device_manager,
+                                    void *param)
+ {
+@@ -195,12 +259,31 @@
+     device_manager->add_gpu(NULL, &pci_id, NULL, param);
+ }
+ 
++/* Compositor scale of an output: physical pixels per logical pixel. */
++static double output_info_scale(struct output_info *output_info)
++{
++    struct wayland_output_state *output = output_info->output;
++    if (!output->logical_w || !output->logical_h) return 1.0;
++    return sqrt((double)output->current_mode->width * output->current_mode->height /
++                ((double)output->logical_w * output->logical_h));
++}
++
+ static void wayland_add_device_source(const struct gdi_device_manager *device_manager,
+-                                       void *param, UINT state_flags, struct output_info *output_info)
++                                       void *param, UINT state_flags, struct output_info *output_info,
++                                       struct output_info *primary)
+ {
+     UINT dpi = NtUserGetSystemDpiForProcess( NULL );
+-    TRACE("name=%s state_flags=0x%x\n",
+-          output_info->output->name, state_flags);
++
++    /* The system DPI belongs to the primary output; give every other output the DPI of its own
++     * compositor scale relative to the primary's, so programs are not oversized on a monitor
++     * with a smaller scale (and not undersized on one with a larger scale). */
++    if (output_info != primary)
++    {
++        double ratio = output_info_scale(output_info) / output_info_scale(primary);
++        dpi = max(USER_DEFAULT_SCREEN_DPI / 4, (UINT)(dpi * ratio + 0.5));
++    }
++    TRACE("name=%s state_flags=0x%x dpi=%u\n",
++          output_info->output->name, state_flags, dpi);
+     device_manager->add_source(output_info->output->name, state_flags, dpi, param);
+ }
+ 
+@@ -297,7 +380,7 @@
+     wl_array_for_each(output_info, &output_info_array)
+     {
+         if (!primary) primary = output_info;
+-        wayland_add_device_source(device_manager, param, state_flags, output_info);
++        wayland_add_device_source(device_manager, param, state_flags, output_info, primary);
+         wayland_add_device_monitor(device_manager, param, output_info, primary);
+         wayland_add_device_modes(device_manager, param, output_info, primary);
+         state_flags &= ~DISPLAY_DEVICE_PRIMARY_DEVICE;
+--- a/dlls/winewayland.drv/waylanddrv.h
++++ b/dlls/winewayland.drv/waylanddrv.h
+@@ -71,6 +71,7 @@
+     WM_WAYLAND_INIT_DISPLAY_DEVICES = WM_WINE_FIRST_DRIVER_MSG,
+     WM_WAYLAND_CONFIGURE,
+     WM_WAYLAND_SET_FOREGROUND,
++    WM_WAYLAND_OUTPUT_CHANGED,
+ };
+ 
+ enum wayland_surface_config_state
+@@ -308,6 +309,10 @@
+     struct wayland_window_config window;
+     int content_width, content_height;
+     HCURSOR hcursor;
++    /* outputs (global ids) the surface is on, and the one Win32 should place the window on */
++    uint32_t outputs[8];
++    int output_count;
++    uint32_t main_output;
+ };
+ 
+ /**********************************************************************
+@@ -323,6 +328,8 @@
+ BOOL wayland_output_create(uint32_t id, uint32_t version);
+ void wayland_output_destroy(struct wayland_output *output);
+ void wayland_output_use_xdg_extension(struct wayland_output *output);
++BOOL wayland_output_get_win32_rect(uint32_t global_id, RECT *rect, RECT *containing, POINT pt);
++double wayland_output_get_scale(uint32_t global_id);
+ 
+ /**********************************************************************
+  *          Wayland surface
+--- a/dlls/winewayland.drv/wayland_surface.c
++++ b/dlls/winewayland.drv/wayland_surface.c
+@@ -25,6 +25,7 @@
+ #include "config.h"
+ 
+ #include <assert.h>
++#include <math.h>
+ #include <stdlib.h>
+ #include <unistd.h>
+ 
+@@ -226,6 +227,93 @@
+     xdg_toplevel_handle_close
+ };
+ 
++/* Pick the output Win32 should consider the window to be on: among the outputs the surface is on,
++ * the one whose scale matches the compositor's preferred scale for the surface (the compositor
++ * prefers the scale of the output holding most of the window), else the latest one entered.
++ * Called with the win data held. */
++static void wayland_surface_update_main_output(struct wayland_surface *surface)
++{
++    uint32_t main_output = 0;
++    int i;
++
++    if (surface->role != WAYLAND_SURFACE_ROLE_TOPLEVEL || !surface->output_count) return;
++    for (i = surface->output_count - 1; i >= 0 && !main_output; i--)
++    {
++        double scale = wayland_output_get_scale(surface->outputs[i]);
++        if (scale && fabs(scale - surface->window.scale) < 0.01) main_output = surface->outputs[i];
++    }
++    if (!main_output) main_output = surface->outputs[surface->output_count - 1];
++    if (main_output == surface->main_output) return;
++
++    TRACE("hwnd=%p main output %u -> %u\n", surface->hwnd, surface->main_output, main_output);
++    surface->main_output = main_output;
++    NtUserPostMessage(surface->hwnd, WM_WAYLAND_OUTPUT_CHANGED, 0, main_output);
++}
++
++static void wl_surface_handle_enter(void *user_data, struct wl_surface *wl_surface,
++                                    struct wl_output *wl_output)
++{
++    struct wayland_output *output = wl_output ? wl_output_get_user_data(wl_output) : NULL;
++    struct wayland_win_data *data;
++    struct wayland_surface *surface;
++    HWND hwnd = user_data;
++    int i;
++
++    if (!output || !(data = wayland_win_data_get(hwnd))) return;
++    if ((surface = data->wayland_surface) && surface->wl_surface == wl_surface)
++    {
++        for (i = 0; i < surface->output_count; i++)
++            if (surface->outputs[i] == output->global_id) break;
++        if (i == surface->output_count && i < ARRAY_SIZE(surface->outputs))
++            surface->outputs[surface->output_count++] = output->global_id;
++        wayland_surface_update_main_output(surface);
++    }
++    wayland_win_data_release(data);
++}
++
++static void wl_surface_handle_leave(void *user_data, struct wl_surface *wl_surface,
++                                    struct wl_output *wl_output)
++{
++    struct wayland_output *output = wl_output ? wl_output_get_user_data(wl_output) : NULL;
++    struct wayland_win_data *data;
++    struct wayland_surface *surface;
++    HWND hwnd = user_data;
++    int i;
++
++    if (!output || !(data = wayland_win_data_get(hwnd))) return;
++    if ((surface = data->wayland_surface) && surface->wl_surface == wl_surface)
++    {
++        for (i = 0; i < surface->output_count; i++)
++        {
++            if (surface->outputs[i] != output->global_id) continue;
++            memmove(&surface->outputs[i], &surface->outputs[i + 1],
++                    (surface->output_count - i - 1) * sizeof(surface->outputs[0]));
++            surface->output_count--;
++            break;
++        }
++        wayland_surface_update_main_output(surface);
++    }
++    wayland_win_data_release(data);
++}
++
++static void wl_surface_handle_preferred_buffer_scale(void *user_data, struct wl_surface *wl_surface,
++                                                     int32_t factor)
++{
++}
++
++static void wl_surface_handle_preferred_buffer_transform(void *user_data, struct wl_surface *wl_surface,
++                                                         uint32_t transform)
++{
++}
++
++static const struct wl_surface_listener wl_surface_listener =
++{
++    wl_surface_handle_enter,
++    wl_surface_handle_leave,
++    wl_surface_handle_preferred_buffer_scale,
++    wl_surface_handle_preferred_buffer_transform,
++};
++
+ void wp_fractional_scale_handle_scale(void* user_data,
+                                       struct wp_fractional_scale_v1 *fractional_scale_v1,
+                                       uint32_t scale_fixed)
+@@ -245,6 +333,7 @@
+     }
+ 
+     surface->window.scale = scale;
++    wayland_surface_update_main_output(surface);
+ 
+     /* reattach client surfaces as their rects have changed */
+     update_client_surfaces(hwnd);
+@@ -291,7 +380,7 @@
+         ERR("Failed to create wl_surface Wayland surface\n");
+         goto err;
+     }
+-    wl_surface_set_user_data(surface->wl_surface, hwnd);
++    wl_surface_add_listener(surface->wl_surface, &wl_surface_listener, hwnd);
+ 
+     surface->wp_viewport =
+         wp_viewporter_get_viewport(process_wayland.wp_viewporter,
+--- a/dlls/winewayland.drv/window.c
++++ b/dlls/winewayland.drv/window.c
+@@ -610,6 +610,44 @@
+     NtUserSetRawWindowPos(hwnd, rect, flags, FALSE);
+ }
+ 
++/* The compositor shows the window on another output: move it there in Win32 coordinates too, keeping
++ * its size and its offset in the output, so win32u gives it that monitor's DPI (WM_DPICHANGED). */
++static void wayland_handle_output_changed(HWND hwnd, uint32_t global_id)
++{
++    struct wayland_win_data *data;
++    RECT window, output, current;
++    POINT center;
++    int width, height, x, y;
++    DWORD style = NtUserGetWindowLongW(hwnd, GWL_STYLE);
++
++    if (style & (WS_CHILD | WS_MINIMIZE)) return;
++    if (!(data = wayland_win_data_get(hwnd))) return;
++    window = data->rects.window;
++    wayland_win_data_release(data);
++
++    center.x = (window.left + window.right) / 2;
++    center.y = (window.top + window.bottom) / 2;
++    if (!wayland_output_get_win32_rect(global_id, &output, &current, center)) return;
++    if (PtInRect(&output, center)) return;
++
++    width = window.right - window.left;
++    height = window.bottom - window.top;
++    x = IsRectEmpty(&current) ? 0 : window.left - current.left;
++    y = IsRectEmpty(&current) ? 0 : window.top - current.top;
++    x = max(min(x, output.right - output.left - width), 0);
++    y = max(min(y, output.bottom - output.top - height), 0);
++    if (style & WS_MAXIMIZE)
++    {
++        x = window.left - (IsRectEmpty(&current) ? 0 : current.left);
++        y = window.top - (IsRectEmpty(&current) ? 0 : current.top);
++    }
++    SetRect(&window, output.left + x, output.top + y, output.left + x + width, output.top + y + height);
++
++    TRACE("hwnd=%p output %u %s -> window %s\n", hwnd, global_id, wine_dbgstr_rect(&output),
++          wine_dbgstr_rect(&window));
++    NtUserSetRawWindowPos(hwnd, window, SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE, FALSE);
++}
++
+ /**********************************************************************
+  *           WAYLAND_WindowMessage
+  */
+@@ -626,6 +664,9 @@
+     case WM_WAYLAND_SET_FOREGROUND:
+         NtUserSetForegroundWindowInternal(hwnd);
+         return 0;
++    case WM_WAYLAND_OUTPUT_CHANGED:
++        wayland_handle_output_changed(hwnd, lp);
++        return 0;
+     default:
+         FIXME("got window msg %x hwnd %p wp %lx lp %lx\n", msg, hwnd, (long)wp, lp);
+         return 0;
