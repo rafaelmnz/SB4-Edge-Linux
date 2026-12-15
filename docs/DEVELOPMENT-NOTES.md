@@ -1456,3 +1456,27 @@ or accounts.
   -20 -> -14 dBFS, 0 -> -1.0 dBFS from the first 50 ms on, latency 240 samples. Monitor measurements were not used:
   the sink monitor is after the 119 % software volume and other audio was playing.
 - Not done (would need Samsung's speaker parameters): ADSP speaker protection, which is how Windows gets more.
+
+## 2026-12-14 Wine from upstream git with ARM64EC and FEX
+
+- Asked for: the newest Wine, nightly if need be, with fonts that look like on Windows. Options checked: Ubuntu's
+  wine 11.0 (arm64 build runs only ARM64 programs), Hangover 11.16 (Wine 11.16 + FEX, Aug 2026, Ubuntu 26.04 debs),
+  WineHQ (no arm64 builds). Built Wine master instead (12.0-rc2 + commits to 7a89cb8, 2026-12-14) plus FEX main:
+  `build-wine.sh`, `./build.sh wine` (optional step), package `sb4edge-wine` (`debian-wine/`), installed under
+  `/usr/lib/sb4edge/wine`, commands linked in `/usr/bin`; Conflicts/Provides `wine`.
+- Build on the Mac Studio in `sb4build`: `apt-get build-dep wine` fails on 27.04 (unicode-idna < 18), so the script
+  installs its own list. Wine itself ~3 min on 14 cores, FEX's two DLLs ~2 min. First FEX run failed: CMake wants
+  `nasm` for `unittests/ASM` even with tests off. Package 103 MB (1.1 GB installed: three PE architectures).
+- `patches/wine/0001-wine.inf-fex-emulator.patch`: `Wow64\amd64` = libarm64ecfex.dll, `Wow64\x86` = libwow64fex.dll
+  for new prefixes.
+- Fonts: `wine-windows-look` copies Windows/Fonts from the mounted Windows partition (335 files, 371 MB) into the
+  prefix and imports `windows-look.reg`. First version wrote 90-byte LOGFONTs: Wine ignored them and used
+  "MS Shell Dlg" -> Microsoft Sans Serif. Fixed to 92 bytes: the message font is Segoe UI -12, ClearType (type 2, RGB,
+  gamma 1400). Test render of Segoe UI, Tahoma, Calibri, Consolas and Times New Roman matched Windows' hinted look.
+  Programs were then too small at 96 DPI on the 166 % panel. The helper now sets LogPixels from GNOME (166 % x 1.075
+  text scaling -> 175 % = 168 DPI).
+- Verified: x64 and i686 test programs (llvm-mingw) run through FEX (see ai/KNOWLEDGE.md, Windows programs); Notepad
+  opens through winewayland.
+- Release notes (next update release): "New, optional: sb4edge-wine, Wine from upstream git with FEX for x86/x64
+  Windows programs; run wine-windows-look once for Windows fonts and scaling (see README)."
+

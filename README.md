@@ -125,6 +125,17 @@ Tweaks that exist only for my own apps and setup are not part of this repository
   Ubuntu publishes its own builds. Mesa is built with GLES 1 on (Ubuntu turns it off): without it, Mesa main offers
   no EGL config to GTK3 apps that draw with GL (Flutter apps such as RustDesk opened empty windows). Rebuild any time for newer commits (`REF_FFMPEG=`, `REF_GSTREAMER=`, `REF_MESA=`,
   `REF_QCOM_VA=` pick other refs).
+- **Windows programs: Wine from upstream git** (`build-wine.sh`, `./build.sh wine`, optional): Wine master (the
+  nightly, ahead of the latest release) built with ARM64EC, with FEX as the emulator, as `sb4edge-wine` in
+  `out/wine/`. ARM64 Windows programs run natively; x64 programs run through FEX inside an ARM64EC process (Wine's
+  own DLLs stay native), and 32-bit x86 programs through WoW64. It replaces Ubuntu's `wine`, which on arm64 runs only
+  ARM64 programs. Install with `sudo apt install ./out/wine/sb4edge-wine_*.deb`, then run `wine-windows-look` once
+  per prefix. With the Windows partition mounted (read only), it copies Windows' own fonts into the prefix: Segoe UI,
+  Tahoma, Calibri, Consolas, Segoe MDL2 icons... It also sets ClearType, Segoe UI 9 pt as the UI font, Windows' font
+  substitutes, GNOME's display scale as the Windows DPI (`--dpi <n>` to change), and the Wayland driver. Under GNOME
+  the clipboard only syncs while a Wine window has focus (GNOME has no wlr data-control); `winecfg` -> Graphics, or
+  `HKCU\Software\Wine\Drivers` `Graphics=x11`, switches to XWayland. Double-clicking an `.exe` or `.msi` opens it
+  with Wine. `REF_WINE=wine-12.0` builds a release instead of master.
 - **NPU load** (`extra/sb4-cdsp-stats`): a read-only module reads the Hexagon compute DSP's own load statistics from
   shared memory (never wakes the DSP) for Resources.
 - **Fingerprint** (`extra/libfprint`): the EgisTec sensor only keeps enrolled prints over SDCP. libfprint MR !547

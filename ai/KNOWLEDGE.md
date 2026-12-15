@@ -529,6 +529,28 @@ implemented but not tested on hardware; **[open]** not solved.
 - Extensions declare GNOME versions; `sb4edge-gnome-persist` adds the running major to the project's own extensions
   after upgrades so they are not silently disabled.
 
+## Windows programs (Wine)
+
+- Ubuntu's arm64 `wine` runs only ARM64 PE files. Running x86 and x64 programs needs an ARM64EC build of Wine plus
+  an emulator DLL. `build-wine.sh` builds Wine master with `--enable-archs=arm64ec,aarch64,i386
+  --with-mingw=clang`. The PE side needs llvm-mingw, the only ARM64EC toolchain (release 20261202, aarch64 host).
+  FEX main supplies the two emulator DLLs: `libarm64ecfex.dll` (x64 code in ARM64EC processes, target
+  `arm64ecfex`, triple `arm64ec-w64-mingw32`) and `libwow64fex.dll` (32-bit x86 via WoW64, target `wow64fex`,
+  triple `aarch64-w64-mingw32`). Both go in `lib/wine/aarch64-windows`. FEX's CMake needs `nasm` even with tests off.
+- Wine finds the emulator through `HKLM\Software\Microsoft\Wow64\{amd64,x86}`. Upstream's `wine.inf` defaults
+  are Windows' `xtajit64.dll`/`xtajit.dll` (NOCLOBBER). `patches/wine/0001` points new prefixes at the FEX DLLs.
+  Older prefixes need the two values set by hand.
+- Checked on the laptop (Wine 12.0-rc2+git 7a89cb8, FEX main of 2026-12-14): a test x64 program reports
+  `IsWow64Process2` process machine 0 on native 0xAA64 and `PROCESSOR_ARCHITECTURE_AMD64`. A test i686 program
+  reports process machine 0x14C (i386, WoW64).
+- Windows look (`wine-windows-look`): Windows' own fonts come from the Windows partition (read only). Wine picks up
+  any font in `C:\windows\Fonts`. UI fonts are `HKCU\Control Panel\Desktop\WindowMetrics` `*Font` values: a
+  LOGFONTW of exactly 92 bytes. Any other size is silently ignored, and Wine falls back to `DEFAULT_GUI_FONT`
+  ("MS Shell Dlg"). DPI is `HKCU\Control Panel\Desktop\LogPixels`. Without it, programs render at 96 DPI and look
+  tiny on the 166 % panel, so the helper sets 96 x GNOME scale x text-scaling, rounded to 25 % steps.
+- winewayland under GNOME 51: no `zwlr_data_control_manager_v1` (clipboard syncs only while focused) and no
+  `xdg_toplevel_icon_manager_v1` (no window icons). Fractional scaling works (`wp_fractional_scale_v1`).
+
 ## Open problems (good places to contribute)
 
 1. USB-C DP -> USB3 reconfigure timeout (qmp-combo clk imbalance); DP alt mode EDID read behind adapters.

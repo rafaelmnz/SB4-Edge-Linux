@@ -1,0 +1,76 @@
+#!/bin/bash
+# wine-windows-look [--fonts-from <folder>] [--dpi <n>]: make a Wine prefix ($WINEPREFIX, default ~/.wine) look like Windows.
+#   1. Copies the fonts of the Windows partition (Windows/Fonts: Segoe UI, Tahoma, Calibri, Consolas, Segoe MDL2
+#      icons...) into the prefix's C:\windows\Fonts. Only reads the Windows partition; nothing is written there.
+#   2. Imports /usr/share/sb4edge/wine/windows-look.reg: ClearType smoothing, Segoe UI 9 pt UI fonts, Windows' font
+#      substitutes, the Wayland driver (sharp text at the screen's own scale).
+#   3. Follows GNOME's own text settings: grayscale smoothing when GNOME uses grayscale, BGR when the panel is BGR,
+#      and the display scale (DPI) of GNOME's primary monitor; --dpi <n> sets another (96 = 100 %, 144 = 150 %...).
+# Run again after Windows updates its fonts; it is safe to repeat.
+set -euo pipefail
+REG=/usr/share/sb4edge/wine/windows-look.reg
+PREFIX=${WINEPREFIX:-$HOME/.wine}
+export WINEPREFIX=$PREFIX WINEDEBUG=-all
+
+src= DPI=${WINE_DPI:-}
+while [ $# -gt 0 ]; do case $1 in
+	--fonts-from) src=${2:?folder missing}; shift 2 ;;
+	--dpi) DPI=${2:?number missing}; shift 2 ;;
+	-h|--help) sed -n '2,10p' "$0" | sed 's/^# \?//'; exit 0 ;;
+	*) echo "unknown option: $1" >&2; exit 2 ;;
+esac; done
+
+# The Windows partition's font folder: the first mounted NTFS volume with Windows/Fonts/segoeui.ttf.
+if [ -z "$src" ]; then
+	while read -r mnt; do
+		for d in "$mnt/Windows/Fonts" "$mnt/WINDOWS/Fonts"; do
+			[ -f "$d/segoeui.ttf" ] && { src=$d; break 2; }
+		done
+	done < <(findmnt -rn -t ntfs3,ntfs,fuseblk -o TARGET | sed 's/\\x20/ /g')
+fi
+
+if [ ! -d "$PREFIX/drive_c/windows" ]; then
+	echo "Creating the Wine prefix $PREFIX..."
+	wineboot -i
+	wineserver -w
+fi
+
+if [ -n "$src" ]; then
+	dst=$PREFIX/drive_c/windows/Fonts
+	mkdir -p "$dst"
+	n=0
+	while IFS= read -r -d '' f; do
+		cp -f "$f" "$dst/" && n=$((n + 1))
+	done < <(find "$src" -maxdepth 1 -type f \( -iname '*.ttf' -o -iname '*.ttc' -o -iname '*.otf' -o -iname '*.fon' \) -print0)
+	echo "Copied $n fonts from $src"
+else
+	echo "No Windows partition with Windows/Fonts is mounted: only the rendering settings are applied." >&2
+	echo "Mount it (or pass --fonts-from <folder>), or install the free core fonts: winetricks corefonts tahoma" >&2
+fi
+
+wine regedit /S "$REG"
+
+# Follow GNOME: grayscale or subpixel smoothing, and the subpixel order.
+if command -v gsettings >/dev/null; then
+	aa=$(gsettings get org.gnome.desktop.interface font-antialiasing 2>/dev/null || echo "'rgba'")
+	order=$(gsettings get org.gnome.desktop.interface font-rgba-order 2>/dev/null || echo "'rgb'")
+	key='HKCU\Control Panel\Desktop'
+	[ "$aa" = "'grayscale'" ] && wine reg add "$key" /v FontSmoothingType /t REG_DWORD /d 1 /f >/dev/null
+	[ "$order" = "'bgr'" ] && wine reg add "$key" /v FontSmoothingOrientation /t REG_DWORD /d 0 /f >/dev/null
+fi
+
+# Size: Windows' display scale (DPI) from GNOME's, i.e. the primary monitor's scale times the text scaling
+# factor, rounded to Windows' 25 % steps (166 % x 1.075 -> 175 % = 168 DPI). --dpi <n> or WINE_DPI=<n> overrides.
+dpi=${DPI:-}
+if [ -z "$dpi" ]; then
+	scale=$(gdbus call --session --dest org.gnome.Mutter.DisplayConfig --object-path /org/gnome/Mutter/DisplayConfig \
+		--method org.gnome.Mutter.DisplayConfig.GetCurrentState 2>/dev/null |
+		grep -o -E '\([0-9]+, [0-9]+, [0-9.]+, (uint32 )?[0-9]+, true,' | head -1 | cut -d, -f3 | tr -d ' ')
+	text=$(gsettings get org.gnome.desktop.interface text-scaling-factor 2>/dev/null || echo 1)
+	dpi=$(awk -v s="${scale:-1}" -v t="${text:-1}" 'BEGIN { p = int(s * t * 4 + 0.5) / 4; if (p < 1) p = 1; print int(96 * p) }')
+fi
+wine reg add 'HKCU\Control Panel\Desktop' /v LogPixels /t REG_DWORD /d "$dpi" /f >/dev/null
+wine reg add 'HKLM\System\CurrentControlSet\Hardware Profiles\Current\Software\Fonts' /v LogPixels /t REG_DWORD /d "$dpi" /f >/dev/null
+echo "Display scale: $((dpi * 100 / 96)) % ($dpi DPI)"
+
+echo "Done: $PREFIX now renders like Windows. Running programs pick it up on their next start."

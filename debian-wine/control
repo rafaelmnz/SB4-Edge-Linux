@@ -1,0 +1,19 @@
+Package: sb4edge-wine
+Version: @VERSION@
+Architecture: arm64
+Maintainer: sb4edge <sb4edge@localhost>
+Section: otherosfs
+Priority: optional
+Installed-Size: @SIZE@
+Depends: @DEPENDS@
+Recommends: winetricks, cabextract
+Provides: wine, wine64
+Conflicts: wine, wine64, wine64-preloader, libwine, hangover-wine
+Replaces: wine, wine64, wine64-preloader, libwine, hangover-wine
+Homepage: https://gitlab.winehq.org/wine/wine
+Description: Wine from upstream git (ARM64EC) with FEX, for Windows x86, x64 and ARM64 programs
+ Wine master built for arm64 with --enable-archs=arm64ec,aarch64,i386, plus FEX's ARM64EC (x64) and WoW64 (x86)
+ emulator DLLs. Installed in /usr/lib/sb4edge/wine, with the usual commands linked in /usr/bin.
+ .
+ wine-windows-look makes a prefix look like Windows: the fonts of the Windows partition (Segoe UI, Tahoma,
+ Calibri...), ClearType-style smoothing, Windows' font substitutes and the Wayland driver for sharp HiDPI text.

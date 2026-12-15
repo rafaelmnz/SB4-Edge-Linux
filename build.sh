@@ -3,6 +3,7 @@
 # (Apple Silicon Mac or arm64 Linux). Output: out/ubuntu-27.04-sb4edge-desktop-arm64.iso (+ .sha256).
 #   ./build.sh            all steps
 #   ./build.sh <step>...  only those steps (image kernel modules usbc tweaks ssc fastrpc cryptsetup resources libcamera libfprint gnome media iso)
+#                       optional, not in the default list: wine (Wine git master + FEX, build-wine.sh)
 set -euo pipefail
 cd "$(dirname "$0")"
 UBUNTU_ISO=https://cdimage.ubuntu.com/releases/26.10/release/ubuntu-26.10-desktop-arm64.iso
@@ -49,6 +50,9 @@ for s in $steps; do
 	media)      step "video/graphics stack from upstream git: FFmpeg, GStreamer, Mesa, qcom-va-driver (build-media.sh)"
 	            docker volume create sb4media-cache >/dev/null
 	            docker run --rm -v "$PWD":/work -v sb4media-cache:/build sb4build:latest bash /work/build-media.sh ;;
+	wine)       step "Wine from upstream git with ARM64EC + FEX (build-wine.sh): out/wine/sb4edge-wine_*.deb"
+	            docker volume create sb4wine-cache >/dev/null
+	            docker run --rm -v "$PWD":/work -v sb4wine-cache:/build sb4build:latest bash /work/build-wine.sh ;;
 	gnome)      step "GNOME Settings + settings daemon (fingerprint rename, brightness modes)"; run bash /work/build-gnome.sh ;;
 	iso)        step "remaster the Ubuntu ISO"
 	            base_iso
