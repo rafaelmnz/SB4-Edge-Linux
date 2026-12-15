@@ -1485,6 +1485,9 @@ or accounts.
   failed on `L""` literals in Unix-side win32u. Checked with a test window (comctl32 v6 manifest) captured by
   PrintWindow: Windows 11 caption, #E1E1E1 buttons with a blue default outline, square checkbox, gray edit border,
   green progress bar.
+- Programs too big on the external monitor (100%, laptop 175%): winewayland gave every output the system DPI.
+  `patches/wine/0003-winewayland-per-output-dpi.patch` scales the DPI of each other output by its compositor scale
+  relative to the primary. Trace (`+waylanddrv`): eDP-1 dpi=168, HDMI-1 dpi=101.
 - PDF-XChange Editor (native ARM64) from the Windows partition: first start showed nothing. A +win trace found the
   hidden "ICU data file not found" box. Linking `Common Files/PDF-XChange` into the prefix fixed it.
 - Release notes (next update release): "New, optional: sb4edge-wine, Wine from upstream git with FEX for x86/x64

@@ -1,0 +1,64 @@
+From: sb4edge
+Subject: [PATCH] winewayland: Give each output the DPI of its own scale
+
+Every output was added with the system DPI, so with a laptop panel at 175% and an external monitor at 100%
+(GNOME fractional scaling) programs on the external monitor were drawn 1.75 times too large: winewayland maps
+Windows pixels 1:1 to physical pixels. The primary output keeps the system DPI; every other output gets it
+multiplied by its compositor scale (mode size / logical size) relative to the primary's. win32u then handles
+the move between monitors as on Windows (WM_DPICHANGED for per-monitor aware programs, scaling for the rest).
+---
+--- a/dlls/winewayland.drv/display.c
++++ b/dlls/winewayland.drv/display.c
+@@ -24,6 +24,8 @@
+ 
+ #include "config.h"
+ 
++#include <math.h>
++
+ #include "ntstatus.h"
+ #include "waylanddrv.h"
+ 
+@@ -195,12 +197,31 @@
+     device_manager->add_gpu(NULL, &pci_id, NULL, param);
+ }
+ 
++/* Compositor scale of an output: physical pixels per logical pixel. */
++static double output_info_scale(struct output_info *output_info)
++{
++    struct wayland_output_state *output = output_info->output;
++    if (!output->logical_w || !output->logical_h) return 1.0;
++    return sqrt((double)output->current_mode->width * output->current_mode->height /
++                ((double)output->logical_w * output->logical_h));
++}
++
+ static void wayland_add_device_source(const struct gdi_device_manager *device_manager,
+-                                       void *param, UINT state_flags, struct output_info *output_info)
++                                       void *param, UINT state_flags, struct output_info *output_info,
++                                       struct output_info *primary)
+ {
+     UINT dpi = NtUserGetSystemDpiForProcess( NULL );
+-    TRACE("name=%s state_flags=0x%x\n",
+-          output_info->output->name, state_flags);
++
++    /* The system DPI belongs to the primary output; give every other output the DPI of its own
++     * compositor scale relative to the primary's, so programs are not oversized on a monitor
++     * with a smaller scale (and not undersized on one with a larger scale). */
++    if (output_info != primary)
++    {
++        double ratio = output_info_scale(output_info) / output_info_scale(primary);
++        dpi = max(USER_DEFAULT_SCREEN_DPI / 4, (UINT)(dpi * ratio + 0.5));
++    }
++    TRACE("name=%s state_flags=0x%x dpi=%u\n",
++          output_info->output->name, state_flags, dpi);
+     device_manager->add_source(output_info->output->name, state_flags, dpi, param);
+ }
+ 
+@@ -297,7 +318,7 @@
+     wl_array_for_each(output_info, &output_info_array)
+     {
+         if (!primary) primary = output_info;
+-        wayland_add_device_source(device_manager, param, state_flags, output_info);
++        wayland_add_device_source(device_manager, param, state_flags, output_info, primary);
+         wayland_add_device_monitor(device_manager, param, output_info, primary);
+         wayland_add_device_modes(device_manager, param, output_info, primary);
+         state_flags &= ~DISPLAY_DEVICE_PRIMARY_DEVICE;

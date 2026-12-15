@@ -559,6 +559,10 @@ implemented but not tested on hardware; **[open]** not solved.
   `windows-look.reg` writes them itself: `Control Panel\Colors` uses Windows' value names (`ActiveTitle`,
   `Hilight`...), not the theme ini's. A test program without a comctl32 v6 manifest shows classic controls, as on
   Windows.
+- Mixed scales: winewayland maps Windows pixels 1:1 to physical pixels and reported the system DPI for every output, so
+  a 100% external monitor next to a 175% panel got programs 1.75x too big. `patches/wine/0003` gives each non-primary
+  output system DPI x (its scale / primary scale), scale = mode size / `xdg_output` logical size; win32u's existing
+  per-monitor DPI handling does the rest. Measured: eDP-1 168, HDMI-1 (1920x1080 at 100%) 101.
 - PDF-XChange Editor run from the Windows partition needs `Program Files\Common Files\PDF-XChange` (ICU data). Linking
   that folder into the prefix is enough. At start it opens `ms-settings:defaultapps`, which Wine cannot handle ("no
   Windows program configured" box, harmless). Before the link, its ICU error box was created but never showed on
