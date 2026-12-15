@@ -1440,3 +1440,19 @@ or accounts.
   tools/make-update-script.sh has items 44-46 for the next ISO release's update script.
 - Tested on the laptop: rc6 boots, all five DKMS drivers load, ADSP/CDSP, Wi-Fi (6 GHz, 160 MHz), audio, eDP VRR,
   backlight, fingerprint reader; same kernel error set as rc5. Not tested: suspend, external monitor.
+
+## 2026-12-14 Speaker loudness (issue #17)
+
+- Report: speakers much quieter than on Windows. Checked: PA Volume 17/17 on all four WSA883x (0 dB by the TLV),
+  WSA/WSA2 RX0/RX1 digital 84 (0 dB), Speaker sink at 119 %, simple upmix feeds the woofers. So nothing left to raise
+  without going past 0 dB on the amplifiers, which mainline refuses until there is speaker protection.
+- Added `package/usr/share/pipewire/pipewire.conf.d/61-sb4edge-speaker-loudness.conf`: filter-chain smart filter
+  (filter.smart.target = the Speaker sink), two swh fastLookaheadLimiter instances (tweeters FL/FR, woofers RL/RR),
+  +6 dB in, -1 dB limit, 0.1 s release. `swh-plugins` added to the package's Recommends; the module is `nofail`, so
+  without the plugin PipeWire starts as before. Off switch: a later conf.d fragment setting the context property
+  `sb4edge.speaker-loudness = false` (the module has a matching `condition`).
+- Tests: as a separate filter-chain client the filter linked FL/FR/RL/RR into the Speaker sink and stayed out of
+  the device list; off switch tested (no node with the property false). The limiter run offline on a 440 Hz tone:
+  -20 -> -14 dBFS, 0 -> -1.0 dBFS from the first 50 ms on, latency 240 samples. Monitor measurements were not used:
+  the sink monitor is after the 119 % software volume and other audio was playing.
+- Not done (would need Samsung's speaker parameters): ADSP speaker protection, which is how Windows gets more.

@@ -58,7 +58,7 @@ too.
 | Keyboard, touchpad | works | keyboard backlight remembered across boots |
 | Touchscreen | works | Goodix (I²C HID), 10 fingers at once |
 | Wi-Fi 7 (WCN7850), Bluetooth | works | |
-| Speakers (4x WSA883x), headphone jack | works | |
+| Speakers (4x WSA883x), headphone jack | works | Quieter than Windows: no speaker protection on Linux, so the amplifiers stay at 0 dB; a limiter adds up to 6 dB for average sound (#17) |
 | Microphones | works | Qualcomm Fluence noise suppression on the ADSP |
 | Camera (OV02C10) | works | libcamera with an OV02C10 sensor helper |
 | USB-C (both ports) | works | SuperSpeed in both orientations, DisplayPort alt mode, charging |
@@ -97,7 +97,9 @@ Tweaks that exist only for my own apps and setup are not part of this repository
   inert elsewhere). `dpkg -L sb4edge-tweaks` lists every file; apt updates and removes them cleanly. `tools/drift-check.sh` (read-only,
   no root) checks an installed system against the packages and the repo.
 - **Audio** (`package/usr/share/alsa`, `package/usr/share/pipewire`, `package/usr/share/wireplumber`): topology, UCM
-  for the four speakers, microphone setup, Fluence.
+  for the four speakers, microphone setup, Fluence, and a look-ahead limiter in front of the speakers (+6 dB, peaks
+  held at -1 dBFS; needs `swh-plugins`). To turn the limiter off, see the comment at the top of
+  `/usr/share/pipewire/pipewire.conf.d/61-sb4edge-speaker-loudness.conf`.
 - **Ambient light sensor** (`package/`: `sb4edge-sensors*`, `81-sb4edge-ssc-light.rules`): the VEML3328 sits behind the ADSP (Qualcomm Sensor Core); Qualcomm's
   `adsprpcd` serves the sensor registry, `libssc` + iio-sensor-proxy 3.9 read it, GNOME adjusts the screen,
   `sb4edge-kbd-ambient` keeps the keyboard backlight at your level in normal light, one step dimmer below 10 lux, off above 40 lux and while the display is off (`/etc/default/sb4edge-kbd-ambient`).

@@ -6,7 +6,7 @@ Section: admin
 Priority: optional
 Installed-Size: @SIZE@
 Depends: libc6, python3, python3-evdev, python3-gi, iw, network-manager, udev, init-system-helpers (>= 1.60), dkms
-Recommends: ntfs-3g, bindfs, zenity, ddcutil, systemd-ukify, stubble, python3-pefile, power-profiles-daemon, libnotify-bin, cryptsetup-bin, python3-nautilus, fprintd, gir1.2-fprint-2.0, libfprint-2-2
+Recommends: swh-plugins, ntfs-3g, bindfs, zenity, ddcutil, systemd-ukify, stubble, python3-pefile, power-profiles-daemon, libnotify-bin, cryptsetup-bin, python3-nautilus, fprintd, gir1.2-fprint-2.0, libfprint-2-2
 Provides: sb4edge-tweaks-standard
 Conflicts: sb4edge-tweaks-standard
 Replaces: sb4edge-tweaks-standard

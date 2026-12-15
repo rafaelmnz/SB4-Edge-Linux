@@ -193,6 +193,16 @@ implemented but not tested on hardware; **[open]** not solved.
   after the card's long name (`conf.d/x1e80100/SAMSUNGELECTRONICSCO.LTD.-GalaxyBook4Edge-2.1-<board>.conf`); a
   board without a link (each region/keyboard SKU has its own, e.g. NP960XMA_KB1US) falls back to the stock
   Qualcomm profile and only shows Dummy Output.
+- **Loudness vs Windows** (issue #17) [verified 2026-12-14]: every gain is at its cap: the four PA Volume controls
+  at 17 (TLV 0 dB; the amplifier's range goes to +18 dB at 29-31), WSA/WSA2 RX digital at 84 (0 dB of 124). Mainline
+  caps PA at 6 (-3 dB) "until we have active speaker protection". Windows runs Qualcomm speaker protection on the
+  ADSP (VI sense: the VISENSE and WSA_SPKR_VI controls exist, unused on Linux), which lets it drive the amplifiers
+  harder; without speaker resistance/thermal parameters (in Samsung's Windows audio calibration) Linux can't do
+  the same safely. What ships instead: a PipeWire smart filter (WirePlumber inserts it in front of the Speaker
+  sink only) with swh's fast look-ahead limiter per speaker pair, input gain +6 dB, limit -1 dBFS, release 0.1 s,
+  5 ms latency. Measured offline: -20 dBFS sine -> -14 dBFS; 0 dBFS -> -1 dBFS with no overshoot. Peak level at the
+  amplifiers is unchanged, average level up to +6 dB (more heat in the coils than before, far less than raising
+  the PA cap). PipeWire's builtin filter-graph has no limiter (biquads, gain, convolver, clamp only).
 - A DSP-rejected graph open on resume led to repeated format errors because the driver cached the rejected
   graph. Patch 0013 returns the open error to ALSA and drops the failed graph so a later open can retry.
 - Headphone jack (wcd938x) [verified]. A UCM include missing from Ubuntu's alsa-ucm-conf made alsaucm reject the

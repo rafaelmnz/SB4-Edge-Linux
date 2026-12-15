@@ -162,6 +162,10 @@ cat <<EOF
 #     Samsung devicetrees never load is left out). The first boot after the update rebuilds the kdump image once.
 # 46. (from the 2026-12-06 package update) Sound on 16" boards NP960XMA_KB1US (#16), and the 14" devicetree and
 #     hardware IDs in the boot wrapper (#2).
+# 2026-12-14:
+# 47. Louder speakers (#17): a look-ahead limiter in front of the built-in speakers adds up to 6 dB for average sound
+#     and keeps peaks where they were, so the amplifiers are not driven harder (needs swh-plugins, which apt installs).
+#     Headphones are unchanged. Takes effect at the next login.
 set -eu
 KREL=$KREL
 KVER=$KVER
