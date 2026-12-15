@@ -1,0 +1,377 @@
+From: sb4edge
+Subject: [PATCH] win32u: Windows 11 style title bar (opt-in)
+
+With HKCU\Software\Wine\Caption "Style" = "Windows11" (set by wine-windows-look), non-client painting draws
+the title bar like Windows 11: a flat bar in the caption color (no gradient, no separator line), caption buttons
+SM_CXSIZE wide and as tall as the caption with Segoe Fluent Icons glyphs (Segoe MDL2 Assets, then Marlett as
+fallbacks), a gray hover and pressed state (red for Close), a 1 px window border with the frame in the caption
+color, and the window icon and title spaced as on Windows 11. Hit-testing uses the same button widths. Without the
+value nothing changes.
+---
+--- a/dlls/win32u/defwnd.c
++++ b/dlls/win32u/defwnd.c
+--- a/dlls/win32u/defwnd.c
++++ b/dlls/win32u/defwnd.c
+@@ -1097,6 +1097,151 @@
+ }
+ 
+ /* Draw a window frame inside the given rectangle, and update the rectangle. */
++/* Windows 11 title bar: flat caption, 46 px caption buttons with Segoe Fluent Icons glyphs, hover highlight (red
++ * for Close), 1 px window border. On when HKCU\\Software\\Wine\\Caption "Style" is "Windows11". */
++static int win11_caption = -1;
++static HWND hover_hwnd;
++static WPARAM hover_hit;
++
++static BOOL is_win11_caption(void)
++{
++    if (win11_caption < 0)
++    {
++        char buffer[offsetof(KEY_VALUE_PARTIAL_INFORMATION, Data[33 * sizeof(WCHAR)])];
++        KEY_VALUE_PARTIAL_INFORMATION *value = (void *)buffer;
++        HKEY key;
++
++        win11_caption = 0;
++        if ((key = reg_open_hkcu_key( "Software\\Wine\\Caption" )))
++        {
++            if (query_reg_ascii_value( key, "Style", value, sizeof(buffer) - sizeof(WCHAR) ) &&
++                value->Type == REG_SZ)
++            {
++                WCHAR *str = (WCHAR *)value->Data;
++                str[min( value->DataLength / sizeof(WCHAR), 32 )] = 0;
++                static const WCHAR windows11W[] = {'W','i','n','d','o','w','s','1','1',0};
++                win11_caption = !wcsicmp( str, windows11W );
++            }
++            NtClose( key );
++        }
++    }
++    return win11_caption;
++}
++
++static BOOL is_nc_active( HWND hwnd )
++{
++    WND *win = get_win_ptr( hwnd );
++    BOOL ret = FALSE;
++
++    if (win && win != WND_OTHER_PROCESS && win != WND_DESKTOP)
++    {
++        ret = (win->flags & WIN_NCACTIVATED) != 0;
++        release_win_ptr( win );
++    }
++    return ret;
++}
++
++static void fill_rect_color( HDC hdc, const RECT *rect, COLORREF color )
++{
++    HBRUSH brush = NtGdiCreateSolidBrush( color, NULL );
++    fill_rect( hdc, rect, brush );
++    NtGdiDeleteObjectApp( brush );
++}
++
++/* select a caption glyph font: Segoe Fluent Icons, Segoe MDL2 Assets, else Marlett; returns the glyph */
++static WCHAR select_caption_glyph_font( HDC hdc, int height, UINT type, HFONT *font )
++{
++    static const WCHAR fluentW[] = {'S','e','g','o','e',' ','F','l','u','e','n','t',' ','I','c','o','n','s',0};
++    static const WCHAR mdl2W[] = {'S','e','g','o','e',' ','M','D','L','2',' ','A','s','s','e','t','s',0};
++    static const WCHAR marlettW[] = {'M','a','r','l','e','t','t',0};
++    static const WCHAR *faces[] = { fluentW, mdl2W };
++    LOGFONTW lf = { 0 };
++    WCHAR face[LF_FACESIZE];
++    unsigned int i;
++
++    lf.lfHeight = -height;
++    lf.lfWeight = FW_NORMAL;
++    lf.lfQuality = CLEARTYPE_QUALITY;
++    for (i = 0; i < ARRAY_SIZE(faces); i++)
++    {
++        wcscpy( lf.lfFaceName, faces[i] );
++        *font = NtGdiHfontCreate( &lf, sizeof(lf), 0, 0, NULL );
++        NtGdiSelectFont( hdc, *font );
++        if (NtGdiGetTextFaceW( hdc, LF_FACESIZE, face, FALSE ) && !wcsicmp( face, faces[i] ))
++        {
++            switch (type)
++            {
++            case DFCS_CAPTIONCLOSE:   return 0xe8bb;
++            case DFCS_CAPTIONMIN:     return 0xe921;
++            case DFCS_CAPTIONMAX:     return 0xe922;
++            case DFCS_CAPTIONRESTORE: return 0xe923;
++            default:                  return 0xe897; /* help */
++            }
++        }
++        NtGdiSelectFont( hdc, GetStockObject( SYSTEM_FONT ));
++        NtGdiDeleteObjectApp( *font );
++    }
++    lf.lfHeight = -height * 3 / 2;
++    lf.lfCharSet = SYMBOL_CHARSET;
++    wcscpy( lf.lfFaceName, marlettW );
++    *font = NtGdiHfontCreate( &lf, sizeof(lf), 0, 0, NULL );
++    NtGdiSelectFont( hdc, *font );
++    switch (type)
++    {
++    case DFCS_CAPTIONCLOSE:   return 0x72;
++    case DFCS_CAPTIONMIN:     return 0x30;
++    case DFCS_CAPTIONMAX:     return 0x31;
++    case DFCS_CAPTIONRESTORE: return 0x32;
++    default:                  return 0x73;
++    }
++}
++
++static void draw_win11_caption_button( HWND hwnd, HDC hdc, const RECT *rect, UINT type, BOOL down, BOOL hot,
++                                       BOOL grayed )
++{
++    BOOL active = is_nc_active( hwnd ), close = type == DFCS_CAPTIONCLOSE;
++    COLORREF bg = get_sys_color( active ? COLOR_ACTIVECAPTION : COLOR_INACTIVECAPTION );
++    COLORREF fg = get_sys_color( active ? COLOR_CAPTIONTEXT : COLOR_INACTIVECAPTIONTEXT );
++    HFONT font, prev_font = NtGdiSelectFont( hdc, GetStockObject( SYSTEM_FONT ));
++    DWORD prev_align, prev_bk;
++    COLORREF prev_color;
++    WCHAR glyph;
++    SIZE size;
++
++    if (grayed) fg = RGB( 191, 191, 191 );
++    else if (close && down) { bg = RGB( 200, 64, 50 ); fg = RGB( 255, 255, 255 ); }
++    else if (close && hot) { bg = RGB( 196, 43, 28 ); fg = RGB( 255, 255, 255 ); }
++    else if (down) bg = RGB( 204, 204, 204 );
++    else if (hot) bg = RGB( 229, 229, 229 );
++    fill_rect_color( hdc, rect, bg );
++
++    glyph = select_caption_glyph_font( hdc, max( 8, (rect->bottom - rect->top) / 3 ), type, &font );
++    NtGdiGetAndSetDCDword( hdc, NtGdiSetTextAlign, TA_TOP | TA_LEFT, &prev_align );
++    NtGdiGetAndSetDCDword( hdc, NtGdiSetBkMode, TRANSPARENT, &prev_bk );
++    NtGdiGetDCDword( hdc, NtGdiGetTextColor, &prev_color );
++    NtGdiGetAndSetDCDword( hdc, NtGdiSetTextColor, fg, NULL );
++    NtGdiGetTextExtentExW( hdc, &glyph, 1, 0, NULL, NULL, &size, 0 );
++    NtGdiExtTextOutW( hdc, (rect->left + rect->right - size.cx) / 2, (rect->top + rect->bottom - size.cy) / 2,
++                      0, NULL, &glyph, 1, NULL, 0 );
++    NtGdiGetAndSetDCDword( hdc, NtGdiSetTextColor, prev_color, NULL );
++    NtGdiGetAndSetDCDword( hdc, NtGdiSetTextAlign, prev_align, NULL );
++    NtGdiGetAndSetDCDword( hdc, NtGdiSetBkMode, prev_bk, NULL );
++    NtGdiSelectFont( hdc, prev_font );
++    NtGdiDeleteObjectApp( font );
++}
++
++/* rectangle of caption button <index> counted from the right (0 = Close), Windows 11 layout */
++static void get_win11_button_rect( HWND hwnd, int index, RECT *rect )
++{
++    DWORD style = get_window_long( hwnd, GWL_STYLE );
++    DWORD ex_style = get_window_long( hwnd, GWL_EXSTYLE );
++
++    get_inside_rect( hwnd, COORDS_WINDOW, rect, style, ex_style );
++    rect->right -= index * get_system_metrics( SM_CXSIZE );
++    rect->left = rect->right - get_system_metrics( SM_CXSIZE );
++    rect->bottom = rect->top + get_system_metrics( SM_CYCAPTION ) - 1;
++}
++
+ static void draw_nc_frame( HDC  hdc, RECT  *rect, BOOL  active, DWORD style, DWORD ex_style )
+ {
+     INT width, height;
+@@ -1106,8 +1251,11 @@
+         width  = get_system_metrics( SM_CXFRAME ) - get_system_metrics( SM_CXDLGFRAME );
+         height = get_system_metrics( SM_CYFRAME ) - get_system_metrics( SM_CYDLGFRAME );
+ 
+-        NtGdiSelectBrush( hdc, get_sys_color_brush( active ? COLOR_ACTIVEBORDER :
+-                                                    COLOR_INACTIVEBORDER ));
++        if (is_win11_caption())
++            NtGdiSelectBrush( hdc, get_sys_color_brush( active ? COLOR_ACTIVECAPTION : COLOR_INACTIVECAPTION ));
++        else
++            NtGdiSelectBrush( hdc, get_sys_color_brush( active ? COLOR_ACTIVEBORDER :
++                                                        COLOR_INACTIVEBORDER ));
+         /* Draw frame */
+         NtGdiPatBlt( hdc, rect->left, rect->top, rect->right - rect->left, height, PATCOPY );
+         NtGdiPatBlt( hdc, rect->left, rect->top, width, rect->bottom - rect->top, PATCOPY );
+@@ -1130,6 +1278,8 @@
+         else if (ex_style & WS_EX_STATICEDGE) color = COLOR_WINDOWFRAME;
+         else if (style & (WS_DLGFRAME|WS_THICKFRAME)) color = COLOR_3DFACE;
+         else color = COLOR_WINDOWFRAME;
++        if (is_win11_caption() && (style & WS_CAPTION) == WS_CAPTION)
++            color = active ? COLOR_ACTIVECAPTION : COLOR_INACTIVECAPTION;
+         NtGdiSelectBrush( hdc, get_sys_color_brush( color ));
+ 
+         /* Draw frame */
+@@ -1170,7 +1320,7 @@
+ /* Draws the bar part (ie the big rectangle) of the caption */
+ static void draw_caption_bar( HDC hdc, const RECT *rect, DWORD style, BOOL active, BOOL gradient )
+ {
+-    if (gradient)
++    if (gradient && !is_win11_caption())
+     {
+         TRIVERTEX vertices[4];
+         DWORD left, right;
+@@ -1231,7 +1381,7 @@
+         DWORD ex_style = get_window_long( hwnd, GWL_EXSTYLE );
+ 
+         get_inside_rect( hwnd, COORDS_WINDOW, &rect, style, ex_style );
+-        pt.x = rect.left + 2;
++        pt.x = rect.left + (is_win11_caption() ? get_system_metrics( SM_CXSMICON ) / 2 : 2);
+         pt.y = rect.top + (get_system_metrics( SM_CYCAPTION ) - get_system_metrics( SM_CYSMICON )) / 2;
+         NtUserDrawIconEx( hdc, pt.x, pt.y, icon,
+                           get_system_metrics( SM_CXSMICON ),
+@@ -1501,6 +1651,13 @@
+         rect.right -= 2;
+     }
+ 
++    if (is_win11_caption() && !(ex_style & WS_EX_TOOLWINDOW))
++    {
++        get_win11_button_rect( hwnd, 0, &rect );
++        draw_win11_caption_button( hwnd, hdc, &rect, DFCS_CAPTIONCLOSE, down,
++                                   hover_hwnd == hwnd && hover_hit == HTCLOSE, grayed );
++        return;
++    }
+     if (down) flags |= DFCS_PUSHED;
+     if (grayed) flags |= DFCS_INACTIVE;
+     draw_frame_caption( hdc, &rect, flags );
+@@ -1518,6 +1675,13 @@
+ 
+     flags = (style & WS_MAXIMIZE) ? DFCS_CAPTIONRESTORE : DFCS_CAPTIONMAX;
+ 
++    if (is_win11_caption())
++    {
++        get_win11_button_rect( hwnd, (style & WS_SYSMENU) ? 1 : 0, &rect );
++        draw_win11_caption_button( hwnd, hdc, &rect, flags, down,
++                                   hover_hwnd == hwnd && hover_hit == HTMAXBUTTON, grayed );
++        return;
++    }
+     get_inside_rect( hwnd, COORDS_WINDOW, &rect, style, ex_style );
+     if (style & WS_SYSMENU) rect.right -= get_system_metrics( SM_CXSIZE );
+     rect.left = rect.right - get_system_metrics( SM_CXSIZE );
+@@ -1541,6 +1705,13 @@
+ 
+     flags = (style & WS_MINIMIZE) ? DFCS_CAPTIONRESTORE : DFCS_CAPTIONMIN;
+ 
++    if (is_win11_caption())
++    {
++        get_win11_button_rect( hwnd, ((style & WS_SYSMENU) ? 1 : 0) + 1, &rect );
++        draw_win11_caption_button( hwnd, hdc, &rect, flags, down,
++                                   hover_hwnd == hwnd && hover_hit == HTMINBUTTON, grayed );
++        return;
++    }
+     get_inside_rect( hwnd, COORDS_WINDOW, &rect, style, ex_style );
+     if (style & WS_SYSMENU)
+         rect.right -= get_system_metrics( SM_CXSIZE );
+@@ -1568,6 +1739,7 @@
+ 
+     if ((ex_style & (WS_EX_STATICEDGE|WS_EX_CLIENTEDGE|WS_EX_DLGMODALFRAME)) == WS_EX_STATICEDGE)
+         pen_color = COLOR_WINDOWFRAME;
++    if (is_win11_caption()) pen_color = active ? COLOR_ACTIVECAPTION : COLOR_INACTIVECAPTION;
+     prev_pen = NtGdiSelectPen( hdc, get_sys_color_pen( pen_color ));
+     NtGdiMoveTo( hdc, r.left, r.bottom - 1, NULL );
+     NtGdiLineTo( hdc, r.right, r.bottom - 1 );
+@@ -1580,7 +1752,10 @@
+     if ((style & WS_SYSMENU) && !(ex_style & WS_EX_TOOLWINDOW))
+     {
+         if (draw_nc_sys_button( hwnd, hdc, FALSE ))
+-            r.left += get_system_metrics( SM_CXSMICON ) + 2;
++            r.left += is_win11_caption() ? 2 * get_system_metrics( SM_CXSMICON ) - 2
++                                         : get_system_metrics( SM_CXSMICON ) + 2;
++        else if (is_win11_caption())
++            r.left += get_system_metrics( SM_CXSMICON ) / 2;
+     }
+ 
+     if (style & WS_SYSMENU)
+@@ -1594,7 +1769,7 @@
+         /* Draw a grayed close button if disabled or if SC_CLOSE is not there */
+         draw_close_button( hwnd, hdc, FALSE,
+                            (state & (MF_DISABLED | MF_GRAYED)) || (state == 0xFFFFFFFF) );
+-        r.right -= get_system_metrics( SM_CYCAPTION ) - 1;
++        r.right -= is_win11_caption() ? get_system_metrics( SM_CXSIZE ) : get_system_metrics( SM_CYCAPTION ) - 1;
+ 
+         if ((style & WS_MAXIMIZEBOX) || (style & WS_MINIMIZEBOX))
+         {
+@@ -1770,6 +1945,14 @@
+ 
+     if (has_static_outer_frame( ex_style ))
+         draw_rect_edge( hdc, &rect, BDR_SUNKENOUTER, BF_RECT | BF_ADJUST, 1 );
++    else if (has_big_frame( style, ex_style ) && is_win11_caption() && (style & WS_CAPTION) == WS_CAPTION)
++    {
++        RECT inner = rect;
++        fill_rect_color( hdc, &rect, active ? RGB( 160, 160, 160 ) : RGB( 204, 204, 204 ));
++        InflateRect( &inner, -1, -1 );
++        fill_rect( hdc, &inner, get_sys_color_brush( active ? COLOR_ACTIVECAPTION : COLOR_INACTIVECAPTION ));
++        InflateRect( &rect, -get_system_metrics( SM_CXEDGE ), -get_system_metrics( SM_CYEDGE ));
++    }
+     else if (has_big_frame( style, ex_style ))
+         draw_rect_edge( hdc, &rect, EDGE_RAISED, BF_RECT | BF_ADJUST, 1 );
+ 
+@@ -2013,7 +2196,8 @@
+                 /* Check close button */
+                 if (style & WS_SYSMENU)
+                 {
+-                    rects.window.left += get_system_metrics( SM_CYCAPTION );
++                    rects.window.left += is_win11_caption() && !(ex_style & WS_EX_TOOLWINDOW)
++                                         ? get_system_metrics( SM_CXSIZE ) : get_system_metrics( SM_CYCAPTION );
+                     if (pt.x < rects.window.left) return HTCLOSE;
+                 }
+ 
+@@ -2034,14 +2218,16 @@
+                 if ((style & WS_SYSMENU) && !(ex_style & WS_EX_TOOLWINDOW) &&
+                     get_nc_icon_for_window( hwnd ))
+                 {
+-                    rects.window.left += get_system_metrics( SM_CYCAPTION ) - 1;
++                    rects.window.left += is_win11_caption() ? 2 * get_system_metrics( SM_CXSMICON )
++                                                            : get_system_metrics( SM_CYCAPTION ) - 1;
+                     if (pt.x < rects.window.left) return HTSYSMENU;
+                 }
+ 
+                 /* Check close button */
+                 if (style & WS_SYSMENU)
+                 {
+-                    rects.window.right -= get_system_metrics( SM_CYCAPTION );
++                    rects.window.right -= is_win11_caption() && !(ex_style & WS_EX_TOOLWINDOW)
++                                          ? get_system_metrics( SM_CXSIZE ) : get_system_metrics( SM_CYCAPTION );
+                     if (pt.x > rects.window.right) return HTCLOSE;
+                 }
+ 
+@@ -2370,6 +2556,37 @@
+     return get_sys_color_brush( COLOR_WINDOW );
+ }
+ 
++static void redraw_caption_button( HWND hwnd, WPARAM hit )
++{
++    HDC hdc;
++
++    if (!hwnd || !hit || !(hdc = NtUserGetWindowDC( hwnd ))) return;
++    if (hit == HTCLOSE) draw_close_button( hwnd, hdc, FALSE, FALSE );
++    else if (hit == HTMAXBUTTON) draw_max_button( hwnd, hdc, FALSE, !(get_window_long( hwnd, GWL_STYLE ) & WS_MAXIMIZEBOX) );
++    else if (hit == HTMINBUTTON) draw_min_button( hwnd, hdc, FALSE, !(get_window_long( hwnd, GWL_STYLE ) & WS_MINIMIZEBOX) );
++    NtUserReleaseDC( hwnd, hdc );
++}
++
++/* Windows 11 caption: highlight the caption button under the mouse */
++static void update_caption_hover( HWND hwnd, WPARAM hit )
++{
++    HWND old_hwnd = hover_hwnd;
++    WPARAM old_hit = hover_hit;
++
++    if (!is_win11_caption()) return;
++    if (hit != HTCLOSE && hit != HTMAXBUTTON && hit != HTMINBUTTON) hit = 0;
++    if (hwnd == old_hwnd && hit == old_hit) return;
++    hover_hwnd = hit ? hwnd : 0;
++    hover_hit = hit;
++    if (old_hit) redraw_caption_button( old_hwnd, old_hit );
++    if (hit)
++    {
++        TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE | TME_NONCLIENT, hwnd, 0 };
++        NtUserTrackMouseEvent( &tme );
++        redraw_caption_button( hwnd, hit );
++    }
++}
++
+ static LRESULT handle_nc_mouse_move( HWND hwnd, WPARAM wparam, LPARAM lparam )
+ {
+     RECT rect;
+@@ -2377,6 +2594,8 @@
+ 
+     TRACE( "hwnd=%p wparam=%#lx lparam=%#lx\n", hwnd, (long)wparam, lparam );
+ 
++    update_caption_hover( hwnd, wparam );
++
+     if (wparam != HTHSCROLL && wparam != HTVSCROLL)
+         return 0;
+ 
+@@ -2398,6 +2617,7 @@
+ 
+     TRACE( "hwnd=%p\n", hwnd );
+ 
++    if (hover_hwnd == hwnd) update_caption_hover( hwnd, 0 );
+     if (style & WS_HSCROLL)
+         handle_scroll_event( hwnd, SB_HORZ, WM_NCMOUSELEAVE, pt );
+     if (style & WS_VSCROLL)

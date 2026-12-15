@@ -132,7 +132,10 @@ Tweaks that exist only for my own apps and setup are not part of this repository
   ARM64 programs. Install with `sudo apt install ./out/wine/sb4edge-wine_*.deb`, then run `wine-windows-look` once
   per prefix. With the Windows partition mounted (read only), it copies Windows' own fonts into the prefix: Segoe UI,
   Tahoma, Calibri, Consolas, Segoe MDL2 icons... It also sets ClearType, Segoe UI 9 pt as the UI font, Windows' font
-  substitutes, GNOME's display scale as the Windows DPI (`--dpi <n>` to change), and the Wayland driver. Under GNOME
+  substitutes, GNOME's display scale as the Windows DPI (`--dpi <n>` to change), the Wayland driver, and the
+  Windows 11 look: a Windows 11 title bar (flat, 46 px caption buttons with Segoe Fluent Icons glyphs, red Close on
+  hover, 1 px border; `patches/wine/0002`) and Wine's own theme redrawn like Win32 controls on Windows 11 (Windows 11
+  colors, square buttons with blue hover, square checkboxes, green progress bars; `tools/wine-windows11-theme.py`). Under GNOME
   the clipboard only syncs while a Wine window has focus (GNOME has no wlr data-control); `winecfg` -> Graphics, or
   `HKCU\Software\Wine\Drivers` `Graphics=x11`, switches to XWayland. Double-clicking an `.exe` or `.msi` opens it
   with Wine. `REF_WINE=wine-12.0` builds a release instead of master.

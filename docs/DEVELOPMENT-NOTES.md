@@ -1477,6 +1477,16 @@ or accounts.
   text scaling -> 175 % = 168 DPI).
 - Verified: x64 and i686 test programs (llvm-mingw) run through FEX (see ai/KNOWLEDGE.md, Windows programs); Notepad
   opens through winewayland.
+- Windows 11 look (asked for after PDF-XChange ran): Windows 11's aero.msstyles is format 4, which Wine rejects.
+  Wine draws title bars without the theme. Added `patches/wine/0002-win32u-windows-11-title-bar.patch` (opt-in
+  caption: flat, Segoe Fluent Icons buttons 46 px wide, hover/red close, 1 px border, matching hit-test) and
+  `tools/wine-windows11-theme.py`, which redraws 33 theme images and sets the rc colors and fonts like Win32 controls
+  on Windows 11. `windows-look.reg` turns the caption on and writes the colors and caption metrics. The first build
+  failed on `L""` literals in Unix-side win32u. Checked with a test window (comctl32 v6 manifest) captured by
+  PrintWindow: Windows 11 caption, #E1E1E1 buttons with a blue default outline, square checkbox, gray edit border,
+  green progress bar.
+- PDF-XChange Editor (native ARM64) from the Windows partition: first start showed nothing. A +win trace found the
+  hidden "ICU data file not found" box. Linking `Common Files/PDF-XChange` into the prefix fixed it.
 - Release notes (next update release): "New, optional: sb4edge-wine, Wine from upstream git with FEX for x86/x64
   Windows programs; run wine-windows-look once for Windows fonts and scaling (see README)."
 

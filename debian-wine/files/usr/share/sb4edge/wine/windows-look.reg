@@ -1,6 +1,6 @@
 REGEDIT4
 
-; Applied by wine-windows-look. Text rendering, UI fonts and font substitutes as on Windows 11.
+; Applied by wine-windows-look. Text rendering, UI fonts, colors, title bar and font substitutes as on Windows 11.
 
 ; ClearType: subpixel smoothing (2), RGB stripe (1), gamma 1400 (Windows' default).
 [HKEY_CURRENT_USER\Control Panel\Desktop]
@@ -18,6 +18,57 @@ REGEDIT4
 "StatusFont"=hex:f4,ff,ff,ff,00,00,00,00,00,00,00,00,00,00,00,00,90,01,00,00,00,00,00,01,00,00,05,00,53,00,65,00,67,00,6f,00,65,00,20,00,55,00,49,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00
 "MessageFont"=hex:f4,ff,ff,ff,00,00,00,00,00,00,00,00,00,00,00,00,90,01,00,00,00,00,00,01,00,00,05,00,53,00,65,00,67,00,6f,00,65,00,20,00,55,00,49,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00
 "IconFont"=hex:f4,ff,ff,ff,00,00,00,00,00,00,00,00,00,00,00,00,90,01,00,00,00,00,00,01,00,00,05,00,53,00,65,00,67,00,6f,00,65,00,20,00,55,00,49,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00
+
+; Windows 11 system colors (the same as tools/wine-windows11-theme.py gives the theme).
+[HKEY_CURRENT_USER\Control Panel\Colors]
+"Scrollbar"="200 200 200"
+"Background"="0 0 0"
+"ActiveTitle"="255 255 255"
+"InactiveTitle"="243 243 243"
+"Menu"="240 240 240"
+"Window"="255 255 255"
+"WindowFrame"="100 100 100"
+"MenuText"="0 0 0"
+"WindowText"="0 0 0"
+"TitleText"="0 0 0"
+"ActiveBorder"="255 255 255"
+"InactiveBorder"="243 243 243"
+"AppWorkspace"="171 171 171"
+"Hilight"="0 120 215"
+"HilightText"="255 255 255"
+"ButtonFace"="240 240 240"
+"ButtonShadow"="160 160 160"
+"GrayText"="109 109 109"
+"ButtonText"="0 0 0"
+"InactiveTitleText"="138 138 138"
+"ButtonHilight"="255 255 255"
+"ButtonDkShadow"="105 105 105"
+"ButtonLight"="227 227 227"
+"InfoText"="0 0 0"
+"InfoWindow"="255 255 225"
+"ButtonAlternateFace"="0 0 0"
+"HotTrackingColor"="0 102 204"
+"GradientActiveTitle"="255 255 255"
+"GradientInactiveTitle"="243 243 243"
+"MenuHilight"="0 120 215"
+"MenuBar"="240 240 240"
+
+; Caption 30 px high, caption buttons 46 px wide (twips: -15 per pixel at 96 DPI), as on Windows 11.
+[HKEY_CURRENT_USER\Control Panel\Desktop\WindowMetrics]
+"CaptionHeight"="-450"
+"CaptionWidth"="-690"
+"SmCaptionHeight"="-330"
+"SmCaptionWidth"="-330"
+
+; Windows 11 title bar (patches/wine/0002) and Wine's own theme, restyled like Windows 11 controls.
+[HKEY_CURRENT_USER\Software\Wine\Caption]
+"Style"="Windows11"
+
+[HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ThemeManager]
+"ThemeActive"="1"
+"DllName"="C:\\windows\\resources\\themes\\aero\\aero.msstyles"
+"ColorName"="Blue"
+"SizeName"="NormalSize"
 
 ; Windows' own substitutes (Wine maps both dialog fonts to Tahoma).
 [HKEY_LOCAL_MACHINE\Software\Microsoft\Windows NT\CurrentVersion\FontSubstitutes]

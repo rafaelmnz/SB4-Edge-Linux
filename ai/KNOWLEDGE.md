@@ -548,6 +548,21 @@ implemented but not tested on hardware; **[open]** not solved.
   LOGFONTW of exactly 92 bytes. Any other size is silently ignored, and Wine falls back to `DEFAULT_GUI_FONT`
   ("MS Shell Dlg"). DPI is `HKCU\Control Panel\Desktop\LogPixels`. Without it, programs render at 96 DPI and look
   tiny on the 166 % panel, so the helper sets 96 x GNOME scale x text-scaling, rounded to 25 % steps.
+- Windows 11 look: Wine's uxtheme reads only msstyles format 3. Windows 11's own `aero.msstyles` is format 4
+  ("Version of theme file is unsupported: 0x0004"), so it cannot be borrowed. Wine never themes the title bar: the
+  caption uses system colors and Marlett glyphs on 3D push buttons (win32u `defwnd.c`). `patches/wine/0002` adds an
+  opt-in Windows 11 caption there (`HKCU\Software\Wine\Caption` `Style=Windows11`), with hover tracking via
+  `TME_NONCLIENT`. `defwnd.c` is Unix-side code: `L""` literals are 4-byte there, so it uses `WCHAR` arrays.
+  Win32 programs on Windows 11 get Windows 10-style controls, not WinUI. `tools/wine-windows11-theme.py` redraws
+  Wine's Aero theme that way, and `tools/buildimage` (rsvg-convert + ImageMagick) renders the SVGs at build time.
+  A theme's colors and metrics reach the registry only when a theme is picked (winecfg/SetSystemVisualStyle), so
+  `windows-look.reg` writes them itself: `Control Panel\Colors` uses Windows' value names (`ActiveTitle`,
+  `Hilight`...), not the theme ini's. A test program without a comctl32 v6 manifest shows classic controls, as on
+  Windows.
+- PDF-XChange Editor run from the Windows partition needs `Program Files\Common Files\PDF-XChange` (ICU data). Linking
+  that folder into the prefix is enough. At start it opens `ms-settings:defaultapps`, which Wine cannot handle ("no
+  Windows program configured" box, harmless). Before the link, its ICU error box was created but never showed on
+  screen.
 - winewayland under GNOME 51: no `zwlr_data_control_manager_v1` (clipboard syncs only while focused) and no
   `xdg_toplevel_icon_manager_v1` (no window icons). Fractional scaling works (`wp_fractional_scale_v1`).
 

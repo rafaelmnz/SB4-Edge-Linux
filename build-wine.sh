@@ -2,6 +2,8 @@
 # Builds Wine from upstream git (master = the nightly; REF_WINE=wine-12.0 for a release) for arm64 with ARM64EC,
 # plus FEX's emulator DLLs, so Windows x86, x64 and ARM64 programs all run:
 #   wine  --enable-archs=arm64ec,aarch64,i386, PE side built with llvm-mingw (clang, the only ARM64EC compiler)
+#   look  tools/wine-windows11-theme.py redraws Wine's Aero theme like Win32 controls on Windows 11 (every prefix);
+#         patches/wine/0002 draws a Windows 11 title bar where wine-windows-look turned it on
 #   FEX   libarm64ecfex.dll (x64 code inside ARM64EC processes) and libwow64fex.dll (32-bit x86 through WoW64);
 #         patches/wine/0001 makes new prefixes use them instead of Windows' xtajit*.dll, which Wine does not ship.
 # Run in sb4build:  ./build.sh wine  (= docker run --rm -v "$PWD":/work -v sb4wine-cache:/build sb4build:latest
@@ -31,7 +33,7 @@ grep -q '^Types: deb deb-src' /etc/apt/sources.list.d/ubuntu.sources ||
 apt-get update -qq
 apt-get build-dep -y -qq wine >/dev/null || echo "warning: apt-get build-dep wine failed, installing the list below only"
 # Wine's optional libraries (each one missing only disables a feature) and FEX's build tools.
-for p in gcc g++ make flex bison gettext pkg-config ccache git cmake ninja-build nasm python3 xz-utils curl unzip \
+for p in gcc g++ make flex bison gettext pkg-config ccache git cmake ninja-build nasm python3 librsvg2-bin imagemagick libxml-libxml-perl xz-utils curl unzip \
 	libx11-dev libxext-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libxcomposite-dev libxfixes-dev \
 	libxrender-dev libxxf86vm-dev libxkbcommon-dev libxkbregistry-dev libwayland-dev wayland-protocols libegl-dev \
 	libgl-dev libvulkan-dev libfreetype-dev libfontconfig-dev libgnutls28-dev libpulse-dev libasound2-dev \
@@ -72,6 +74,13 @@ for p in /work/patches/wine/*.patch; do
 	[ -e "$p" ] || continue
 	echo "patch: ${p##*/}"; git -C "$W" apply --verbose "$p"
 done
+# Windows 11 look of Wine's own theme (tools/wine-windows11-theme.py), SVGs rendered with Wine's buildimage
+python3 /work/tools/wine-windows11-theme.py "$W" > /dev/null
+command -v magick >/dev/null && export CONVERT=magick
+git -C "$W" diff --name-only -- dlls/aero.msstyles | grep '\.svg$' | while read -r f; do
+	(cd "$W" && tools/buildimage "$f" "${f%.svg}.bmp")
+done
+echo "theme: $(git -C "$W" diff --name-only -- dlls/aero.msstyles | grep -c '\.bmp$') images redrawn"
 UPSTREAM=$(sed -n 's/^Wine version //p' "$W/VERSION")          # e.g. 12.0-rc2
 VERSION="${UPSTREAM//-/\~}+git$DATE.$REV-1"
 echo "version $VERSION"
