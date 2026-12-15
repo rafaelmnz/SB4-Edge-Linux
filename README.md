@@ -138,7 +138,7 @@ Tweaks that exist only for my own apps and setup are not part of this repository
   colors, square buttons with blue hover, square checkboxes, green progress bars; `tools/wine-windows11-theme.py`).
   Per-monitor DPI as on Windows (`patches/wine/0003`, `0004`): each monitor gets the DPI of its own GNOME scale,
   Wine follows the monitor GNOME shows a window on, and per-monitor aware programs get `WM_DPICHANGED` and resize
-  when moved between the laptop panel and an external monitor with another scale. Under GNOME
+  when moved between the laptop panel and an external monitor with another scale; the title bar and frame follow. Under GNOME
   the clipboard only syncs while a Wine window has focus (GNOME has no wlr data-control); `winecfg` -> Graphics, or
   `HKCU\Software\Wine\Drivers` `Graphics=x11`, switches to XWayland. Double-clicking an `.exe` or `.msi` opens it
   with Wine. `REF_WINE=wine-12.0` builds a release instead of master.

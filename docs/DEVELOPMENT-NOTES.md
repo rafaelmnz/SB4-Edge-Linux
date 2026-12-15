@@ -1491,6 +1491,9 @@ or accounts.
   `wl_surface` enter/leave -> move the window to its output in Win32) and `0004-win32u-wm-dpichanged.patch`
   (`WM_DPICHANGED`, host positions for single-mode sources, per-monitor `MonitorFromRect`). Test window: GNOME
   opened it on the Dell, `WM_DPICHANGED 58`, 700x400 -> 423x242, `MonitorFromWindow` = DISPLAY2.
+  PDF-XChange then redrew its content at 101 DPI on the Dell, but the title bar stayed large: Wine's non-client
+  area used the system DPI. `0005-win32u-non-client-window-dpi.patch` makes DefWindowProc use the window DPI for
+  per-monitor aware windows (non-client height 64 -> 41 px).
 - PDF-XChange Editor (native ARM64) from the Windows partition: first start showed nothing. A +win trace found the
   hidden "ICU data file not found" box. Linking `Common Files/PDF-XChange` into the prefix fixed it.
 - Release notes (next update release): "New, optional: sb4edge-wine, Wine from upstream git with FEX for x86/x64

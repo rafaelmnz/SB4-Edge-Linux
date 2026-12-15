@@ -572,6 +572,10 @@ implemented but not tested on hardware; **[open]** not solved.
   3. GNOME lists one mode per output. `add_modes` then took the mode-list entry (no position) as the physical mode, so
      every secondary monitor was at 0,0. And `monitor_from_rect` matched per-monitor aware callers against
      system-DPI-scaled monitor rects. Both are fixed in 0004.
+  4. Wine drew and measured the non-client area at the system DPI, so the title bar stayed large on the lower-DPI
+     monitor. `patches/wine/0005`: while DefWindowProc handles a per-monitor aware window, `get_system_dpi()`
+     returns the window DPI (per-thread `nc_dpi`), so non-client metrics, `WM_NCCALCSIZE` and the caption font
+     follow it (Windows' automatic non-client scaling). Test window: frame + caption 64 px at 168 DPI, 41 px at 101.
   Checked with a per-monitor v2 test window: opened by GNOME on the external monitor, it was moved to it in Win32,
   got `WM_DPICHANGED` and shrank 700x400 -> 423x242 (96 -> 58 DPI test prefix). An application move does not move
   the Wayland window, so it is corrected only at the next output change GNOME reports.

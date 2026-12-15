@@ -1,0 +1,60 @@
+From: sb4edge
+Subject: [PATCH] win32u: Non-client area at the window DPI for per-monitor aware windows
+
+Windows scales the non-client area of per-monitor aware windows to the DPI of their monitor. Wine measured and
+drew it at the system DPI, so on a monitor with a lower DPI than the system one the title bar, frame and caption
+buttons stayed large while the (WM_DPICHANGED-aware) client area shrank. While DefWindowProc handles such a
+window, get_system_dpi() returns the window DPI (per-thread override), so SPI_GETNONCLIENTMETRICS, system metrics
+and WM_NCCALCSIZE follow it. GetSystemMetrics called by the program itself is unchanged.
+---
+--- a/dlls/win32u/ntuser_private.h
++++ b/dlls/win32u/ntuser_private.h
+@@ -133,6 +133,7 @@
+     struct mouse_tracking_info   *mouse_tracking_info;    /* NtUserTrackMouseEvent handling */
+     struct opengl_thread_data    *opengl_data;            /* OpenGL private thread data */
+     struct list                   known_pointers;         /* list of known pointers */
++    UINT                          nc_dpi;                 /* DPI of the window DefWindowProc handles, if per-monitor aware */
+ };
+ 
+ extern struct user_thread_info *get_user_thread_info(void);
+--- a/dlls/win32u/sysparams.c
++++ b/dlls/win32u/sysparams.c
+@@ -3324,7 +3324,11 @@
+ /* see GetDpiForSystem */
+ UINT get_system_dpi(void)
+ {
++    UINT nc_dpi = get_user_thread_info()->nc_dpi;
+     DPI_AWARENESS awareness = NTUSER_DPI_CONTEXT_GET_AWARENESS( get_thread_dpi_awareness_context() );
++
++    /* DefWindowProc of a per-monitor aware window: non-client metrics follow the window DPI */
++    if (nc_dpi) return nc_dpi;
+     if (awareness == DPI_AWARENESS_UNAWARE) return USER_DEFAULT_SCREEN_DPI;
+     return system_dpi;
+ }
+--- a/dlls/win32u/defwnd.c
++++ b/dlls/win32u/defwnd.c
+@@ -2626,8 +2626,24 @@
+ }
+ 
+ 
++static LRESULT default_window_proc_dpi( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, BOOL ansi );
++
++/* As on Windows, the non-client area of a per-monitor aware window is drawn and measured at the window's DPI
++ * (title bar, frame, caption buttons and font follow the monitor the window is on). */
+ LRESULT default_window_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, BOOL ansi )
+ {
++    struct user_thread_info *info = get_user_thread_info();
++    UINT prev = info->nc_dpi, context = get_window_dpi_awareness_context( hwnd );
++    LRESULT result;
++
++    if (NTUSER_DPI_CONTEXT_IS_MONITOR_AWARE( context )) info->nc_dpi = get_dpi_for_window( hwnd );
++    result = default_window_proc_dpi( hwnd, msg, wparam, lparam, ansi );
++    info->nc_dpi = prev;
++    return result;
++}
++
++static LRESULT default_window_proc_dpi( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, BOOL ansi )
++{
+     LRESULT result = 0;
+ 
+     switch (msg)
