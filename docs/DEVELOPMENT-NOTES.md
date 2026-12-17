@@ -1497,5 +1497,7 @@ or accounts.
 - PDF-XChange Editor (native ARM64) from the Windows partition: first start showed nothing. A +win trace found the
   hidden "ICU data file not found" box. Linking `Common Files/PDF-XChange` into the prefix fixed it.
 - Release notes (next update release): "New, optional: sb4edge-wine, Wine from upstream git with FEX for x86/x64
-  Windows programs; run wine-windows-look once for Windows fonts and scaling (see README)."
+  Windows programs; run wine-windows-look once for Windows fonts, scaling and the Windows 11 look (title bar and
+  controls). Programs follow the monitor they are on: per-monitor DPI with WM_DPICHANGED between the laptop panel
+  and an external monitor with another scale (see README)."
 
